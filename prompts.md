@@ -135,3 +135,16 @@ snapshot presereved after each user move
 undo does not remove hints 
 incorrect values are still registered without alerting the user 
 the user can change values of numbers they put in themselves 
+
+## prompt 16 
+
+build the project skeleton and Board model
+
+## prompt 17 
+
+implement the engine core and tell me how it works so i can test it
+
+# prompt 18 
+
+build puzzle creation, hints and game state
+
