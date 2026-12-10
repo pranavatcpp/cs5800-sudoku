@@ -1,0 +1,99 @@
+@startuml 2-puzzle-creation
+!include style.iuml
+title 2. Puzzle creation: Facade, Template Method, Prototype
+
+class GameFacade <<Facade>> {
+  +newGame(d: Difficulty)
+  +quickGame(d: Difficulty)
+  +resumeGame(saveId: String)
+}
+
+abstract class PuzzleCreator <<Template Method>> {
+  +create(d: Difficulty): Puzzle {final}
+  #{abstract} obtainCompleteGrid(): Board
+  #eraseCells(full: Board, d: Difficulty): Board
+  #hasSingleSolution(b: Board): boolean
+}
+
+class ScratchPuzzleCreator <<Template Method>> {
+  #obtainCompleteGrid(): Board
+}
+
+class PrototypePuzzleCreator <<Prototype>> {
+  -prototype: Board
+  #obtainCompleteGrid(): Board
+}
+
+interface "Prototype<T>" as PrototypeIF <<Prototype>> {
+  +copy(): T
+}
+
+class Board <<Prototype>> {
+  +copy(): Board
+}
+
+class Puzzle {
+  -solution: Board
+  -start: Board
+  -difficulty: Difficulty
+}
+
+enum Difficulty {
+  EASY (55% empty)
+  MEDIUM (64% empty)
+  HARD (73% empty)
+}
+
+class GameState
+class GameStorage
+
+GameFacade --> PuzzleCreator : new game: Scratch\nquick game: Prototype
+GameFacade --> GameState : load(puzzle)
+GameFacade --> GameStorage : resume: loadGame()
+
+PuzzleCreator <|-- ScratchPuzzleCreator
+PuzzleCreator <|-- PrototypePuzzleCreator
+PrototypePuzzleCreator --> Board : holds prototype
+PrototypeIF <|.. Board
+
+PuzzleCreator ..> Puzzle : creates
+Puzzle --> Difficulty
+
+note right of PuzzleCreator
+  <b>Template Method</b>: create() always runs
+  1. obtainCompleteGrid()  <i>(the only step that differs)</i>
+  2. eraseCells(difficulty)
+  3. hasSingleSolution()
+  4. new Puzzle(...)
+end note
+
+note bottom of ScratchPuzzleCreator
+  Generates a brand-new
+  complete grid (new game).
+end note
+
+note bottom of PrototypePuzzleCreator
+  <b>Prototype</b>: returns prototype.copy(),
+  a deep copy, so the stored
+  grid never changes (quick game).
+end note
+
+note left of GameFacade
+  <b>Facade</b>: one simple entry point.
+  The UI never sees the creators
+  or the storage directly.
+end note
+
+legend right
+  <b>How to read this diagram</b>
+  |= Arrow |= Meaning |
+  | A <U+2500><U+2500><U+25B7> B | A <b>extends</b> abstract class B |
+  | A <U+2504><U+2504><U+25B7> B | A <b>implements</b> interface B |
+  | A <U+2500><U+2500>> B | A keeps a reference to and calls B |
+  | A <U+2504><U+2504>> B | A creates B |
+  + public   - private   # protected
+  <i>italic</i> = abstract method
+  |<#FFE0B2> Facade |<#C8E6C9> Template Method |<#B3E5FC> Prototype |
+endlegend
+
+@enduml

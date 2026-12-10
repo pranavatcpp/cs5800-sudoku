@@ -1,0 +1,103 @@
+@startuml 3-gameplay
+!include style.iuml
+title 3. Gameplay: Command, Memento, Observer
+
+class InputHandler {
+  +handleKey(key)
+  +handleClick(row, col)
+}
+
+class GameState <<Observer>> {
+  +enterDigit(digit: int)
+  +clearCell()
+  +undo()
+  +redo()
+  +createMemento(): GameMemento
+  +restoreMemento(m: GameMemento)
+  +addObserver(o: GameObserver)
+}
+
+interface Command <<Command>> {
+  +execute()
+}
+
+class SetValueCommand <<Command>> {
+  -row, col, value: int
+  +execute()
+}
+
+class ClearCellCommand <<Command>> {
+  -row, col: int
+  +execute()
+}
+
+class CommandHistory <<Memento>> {
+  -undoStack: Deque<HistoryEntry>
+  -redoStack: Deque<HistoryEntry>
+  +run(c: Command)
+  +undo()
+  +redo()
+}
+
+class HistoryEntry {
+  -command: Command
+  -before: GameMemento
+}
+
+class GameMemento <<Memento>> {
+  -values: int[][]
+  -givens: boolean[][]
+}
+
+interface GameObserver <<Observer>> {
+  +onGameLoaded()
+  +onBoardChanged()
+  +onSelectionChanged()
+  +onGameSolved()
+}
+
+class BoardView <<Observer>> {
+  -redraw()
+}
+
+InputHandler --> GameState : key / click
+
+GameState *--> CommandHistory : owns
+CommandHistory *--> "*" HistoryEntry
+HistoryEntry --> Command
+HistoryEntry --> GameMemento : snapshot\nbefore the move
+GameState ..> GameMemento : creates /\nrestores
+
+Command <|.. SetValueCommand
+Command <|.. ClearCellCommand
+SetValueCommand --> GameState : changes board
+ClearCellCommand --> GameState : changes board
+
+GameState o--> "*" GameObserver : notifies
+GameObserver <|.. BoardView
+
+note right of CommandHistory
+  <b>Command + Memento</b> (one history)
+  <b>move</b>: snapshot, execute, push undo, clear redo
+  <b>undo</b>: restore snapshot, move entry to redo
+  <b>redo</b>: execute again, move entry back to undo
+end note
+
+note bottom of BoardView
+  <b>Observer</b>: GameState only knows the
+  GameObserver interface, never the UI class.
+end note
+
+legend right
+  <b>How to read this diagram</b>
+  |= Arrow |= Meaning |
+  | A <U+2504><U+2504><U+25B7> B | A <b>implements</b> interface B |
+  | A <U+25C6><U+2500><U+2500>> B | A <b>owns</b> B (B lives and dies with A) |
+  | A <U+25C7><U+2500><U+2500>> B | A <b>holds</b> B, but B exists on its own |
+  | A <U+2500><U+2500>> B | A keeps a reference to and calls B |
+  | A <U+2504><U+2504>> B | A creates or uses B temporarily |
+  "*" = any number
+  |<#D1C4E9> Command |<#FFF9C4> Memento |<#F8BBD0> Observer |
+endlegend
+
+@enduml

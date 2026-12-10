@@ -1,0 +1,36 @@
+' Shared style for the focused Sudoku diagrams.
+!pragma layout smetana
+
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+skinparam defaultFontName Helvetica
+skinparam defaultFontSize 13
+skinparam nodesep 60
+skinparam ranksep 70
+skinparam ArrowColor #444444
+skinparam ArrowFontSize 11
+skinparam ArrowFontColor #333333
+skinparam ClassBorderColor #555555
+skinparam PackageBorderColor #999999
+skinparam NoteBackgroundColor #FFFDE7
+skinparam NoteBorderColor #C8B900
+skinparam LegendBackgroundColor #FAFAFA
+skinparam LegendBorderColor #BBBBBB
+skinparam LegendFontSize 11
+
+hide empty members
+hide circle
+
+' One colour per design pattern (same in every diagram)
+skinparam class {
+  BackgroundColor #FFFFFF
+  BackgroundColor<<Facade>> #FFE0B2
+  BackgroundColor<<Template Method>> #C8E6C9
+  BackgroundColor<<Prototype>> #B3E5FC
+  BackgroundColor<<Observer>> #F8BBD0
+  BackgroundColor<<Command>> #D1C4E9
+  BackgroundColor<<Memento>> #FFF9C4
+  BackgroundColor<<Strategy>> #B2DFDB
+  BackgroundColor<<Iterator>> #E0E0E0
+}

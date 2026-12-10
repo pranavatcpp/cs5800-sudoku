@@ -1,0 +1,89 @@
+@startuml 4-hints-and-traversal
+!include style.iuml
+title 4. Hints and board traversal: Strategy, Iterator
+
+class GameState {
+  +requestHint(): Optional<Hint>
+}
+
+class HintProvider <<Strategy>> {
+  -strategy: HintStrategy
+  +setStrategy(s: HintStrategy)
+  +getHint(b: Board): Optional<Hint>
+}
+
+interface HintStrategy <<Strategy>> {
+  +findHint(b: Board): Optional<Hint>
+}
+
+class RowHintStrategy <<Strategy>>
+class ColumnHintStrategy <<Strategy>>
+class BoxHintStrategy <<Strategy>>
+
+class Hint {
+  -row, col, value: int
+}
+
+class SudokuChecker {
+  +findConflicts(b: Board): Set<Cell>
+  +isSolved(b: Board): boolean
+}
+
+class Board {
+  +row(i): Iterable<Cell>
+  +column(i): Iterable<Cell>
+  +box(i): Iterable<Cell>
+}
+
+interface "Iterator<Cell>" as JIterator <<Iterator>> {
+  +hasNext(): boolean
+  +next(): Cell
+}
+
+class RowIterator <<Iterator>>
+class ColumnIterator <<Iterator>>
+class BoxIterator <<Iterator>>
+
+GameState --> HintProvider
+HintProvider o--> HintStrategy : current strategy
+HintStrategy <|.. RowHintStrategy
+HintStrategy <|.. ColumnHintStrategy
+HintStrategy <|.. BoxHintStrategy
+HintStrategy ..> Hint : returns
+
+RowHintStrategy ..> Board : row(i)
+ColumnHintStrategy ..> Board : column(i)
+BoxHintStrategy ..> Board : box(i)
+SudokuChecker ..> Board : rows, columns, boxes
+
+Board ..> RowIterator : creates
+Board ..> ColumnIterator : creates
+Board ..> BoxIterator : creates
+JIterator <|.. RowIterator
+JIterator <|.. ColumnIterator
+JIterator <|.. BoxIterator
+
+note right of HintProvider
+  <b>Strategy</b>: the hint algorithm can be
+  swapped without changing the caller.
+  <i>Open: what a hint does, who picks the</i>
+  <i>strategy, whether a hint can be undone.</i>
+end note
+
+note bottom of Board
+  <b>Iterator</b>: everyone walks the board the same way:
+  for (Cell c : board.row(i)) { ... }
+  Each iterator returns the 9 cells of one unit.
+end note
+
+legend right
+  <b>How to read this diagram</b>
+  |= Arrow |= Meaning |
+  | A <U+2504><U+2504><U+25B7> B | A <b>implements</b> interface B |
+  | A <U+25C7><U+2500><U+2500>> B | A <b>holds</b> B, and B can be swapped |
+  | A <U+2500><U+2500>> B | A keeps a reference to and calls B |
+  | A <U+2504><U+2504>> B | A creates or uses B temporarily |
+  |<#B2DFDB> Strategy |<#E0E0E0> Iterator |
+endlegend
+
+@enduml

@@ -1,0 +1,431 @@
+@startuml SudokuClassDiagram
+' Sudoku: UML class diagram (Part 1, Monolith)
+' Based on CLAUDE.md, architecture.md and design-patterns.md.
+' Class names are provisional; no code exists yet.
+
+!pragma layout smetana
+title Sudoku Application: Class Diagram (Part 1, Monolith)
+
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+skinparam defaultFontName Helvetica
+skinparam defaultFontSize 12
+skinparam ArrowColor #444444
+skinparam ClassBorderColor #555555
+skinparam PackageBorderColor #888888
+skinparam NoteBackgroundColor #FFFDE7
+skinparam NoteBorderColor #C8B900
+
+' One colour per design pattern (also shown in the legend)
+skinparam class {
+  BackgroundColor #FFFFFF
+  BackgroundColor<<Facade>> #FFE0B2
+  BackgroundColor<<Template Method>> #C8E6C9
+  BackgroundColor<<Prototype>> #B3E5FC
+  BackgroundColor<<Observer>> #F8BBD0
+  BackgroundColor<<Command>> #D1C4E9
+  BackgroundColor<<Memento>> #FFF9C4
+  BackgroundColor<<Strategy>> #B2DFDB
+  BackgroundColor<<Iterator>> #E0E0E0
+}
+
+' =====================================================================
+package "Front-end" {
+  class SudokuApp {
+    +main(args: String[]): void
+  }
+
+  class BoardView <<Observer>> {
+    -cellViews: CellView[9][9]
+    +onGameLoaded(state: GameState): void
+    +onBoardChanged(state: GameState): void
+    +onSelectionChanged(state: GameState): void
+    +onGameSolved(state: GameState): void
+    -redraw(state: GameState): void
+  }
+
+  class InputHandler {
+    -gameState: GameState
+    +handleKey(key: KeyEvent): void
+    +handleClick(row: int, col: int): void
+  }
+
+  class ControlPanel {
+    -facade: GameFacade
+    -gameState: GameState
+    +onNewGame(d: Difficulty): void
+    +onQuickGame(d: Difficulty): void
+    +onResume(saveId: String): void
+    +onSave(): void
+    +onUndo(): void
+    +onRedo(): void
+    +onHint(): void
+    -confirmDiscard(): boolean
+  }
+}
+
+' =====================================================================
+package "Facade" {
+  class GameFacade <<Facade>> {
+    -gameState: GameState
+    -scratchCreator: PuzzleCreator
+    -prototypeCreator: PuzzleCreator
+    -storage: GameStorage
+    +newGame(d: Difficulty): void
+    +quickGame(d: Difficulty): void
+    +resumeGame(saveId: String): void
+    +listSaves(): List<SavedGame>
+  }
+}
+
+' =====================================================================
+package "Game State" {
+  class GameState <<Observer>> {
+    -puzzle: Puzzle
+    -board: Board
+    -selectedRow: int
+    -selectedCol: int
+    -conflicts: Set<Cell>
+    -solved: boolean
+    -observers: List<GameObserver>
+    -history: CommandHistory
+    -checker: SudokuChecker
+    -hints: HintProvider
+    -storage: GameStorage
+    .. game lifecycle ..
+    +load(p: Puzzle): void
+    +restore(s: SavedGame): void
+    +hasUnfinishedProgress(): boolean
+    +save(): void
+    .. player actions ..
+    +select(row: int, col: int): void
+    +moveSelection(dRow: int, dCol: int): void
+    +enterDigit(digit: int): void
+    +clearCell(): void
+    +undo(): void
+    +redo(): void
+    +requestHint(): Optional<Hint>
+    .. Memento (originator) ..
+    +createMemento(): GameMemento
+    +restoreMemento(m: GameMemento): void
+    ~setValue(row: int, col: int, value: int): void
+    .. Observer (subject) ..
+    +addObserver(o: GameObserver): void
+    +removeObserver(o: GameObserver): void
+    -notifyObservers(event: GameEvent): void
+  }
+
+  interface GameObserver <<Observer>> {
+    +onGameLoaded(state: GameState): void
+    +onBoardChanged(state: GameState): void
+    +onSelectionChanged(state: GameState): void
+    +onGameSolved(state: GameState): void
+  }
+
+  interface Command <<Command>> {
+    +execute(): void
+  }
+
+  class SetValueCommand <<Command>> {
+    -receiver: GameState
+    -row: int
+    -col: int
+    -value: int
+    +execute(): void
+  }
+
+  class ClearCellCommand <<Command>> {
+    -receiver: GameState
+    -row: int
+    -col: int
+    +execute(): void
+  }
+
+  class CommandHistory <<Memento>> {
+    -undoStack: Deque<HistoryEntry>
+    -redoStack: Deque<HistoryEntry>
+    +run(c: Command, s: GameState): void
+    +undo(s: GameState): boolean
+    +redo(s: GameState): boolean
+    +clear(): void
+  }
+
+  class HistoryEntry {
+    -command: Command
+    -before: GameMemento
+  }
+
+  class GameMemento <<Memento>> {
+    -values: int[][] {readOnly}
+    -givens: boolean[][] {readOnly}
+    ~getValues(): int[][]
+    ~getGivens(): boolean[][]
+  }
+}
+
+' =====================================================================
+package "Puzzle Engine" {
+  abstract class PuzzleCreator <<Template Method>> {
+    #solver: Solver
+    +create(d: Difficulty): Puzzle {final}
+    #{abstract} obtainCompleteGrid(): Board
+    #eraseCells(full: Board, d: Difficulty): Board
+    #hasSingleSolution(b: Board): boolean
+  }
+
+  class ScratchPuzzleCreator <<Template Method>> {
+    -storage: GameStorage
+    #obtainCompleteGrid(): Board
+    -fillGrid(b: Board): boolean
+  }
+
+  class PrototypePuzzleCreator <<Prototype>> {
+    -prototype: Board
+    #obtainCompleteGrid(): Board
+  }
+
+  class Solver {
+    +countSolutions(b: Board, limit: int): int
+  }
+
+  class SudokuChecker {
+    +findConflicts(b: Board): Set<Cell>
+    +isSolved(b: Board): boolean
+  }
+
+  class HintProvider <<Strategy>> {
+    -strategy: HintStrategy
+    +setStrategy(s: HintStrategy): void
+    +getHint(b: Board, solution: Board): Optional<Hint>
+  }
+
+  interface HintStrategy <<Strategy>> {
+    +findHint(b: Board, solution: Board): Optional<Hint>
+  }
+
+  class RowHintStrategy <<Strategy>> {
+    +findHint(b: Board, solution: Board): Optional<Hint>
+  }
+  class ColumnHintStrategy <<Strategy>> {
+    +findHint(b: Board, solution: Board): Optional<Hint>
+  }
+  class BoxHintStrategy <<Strategy>> {
+    +findHint(b: Board, solution: Board): Optional<Hint>
+  }
+
+  class Hint {
+    -row: int
+    -col: int
+    -value: int
+  }
+}
+
+' =====================================================================
+package "Board Model" {
+  interface "Prototype<T>" as PrototypeIF <<Prototype>> {
+    +copy(): T
+  }
+
+  class Board <<Prototype>> {
+    -cells: Cell[9][9]
+    +getCell(row: int, col: int): Cell
+    +row(i: int): Iterable<Cell>
+    +column(i: int): Iterable<Cell>
+    +box(i: int): Iterable<Cell>
+    +copy(): Board
+    +emptyCount(): int
+  }
+
+  class Cell {
+    -row: int
+    -col: int
+    -value: int
+    -given: boolean
+    +getValue(): int
+    +setValue(v: int): void
+    +isGiven(): boolean
+    +isEmpty(): boolean
+    +copy(): Cell
+  }
+
+  class Puzzle {
+    -solution: Board {readOnly}
+    -start: Board {readOnly}
+    -difficulty: Difficulty {readOnly}
+    +getSolution(): Board
+    +getStart(): Board
+    +getDifficulty(): Difficulty
+  }
+
+  enum Difficulty {
+    EASY(0.55)
+    MEDIUM(0.64)
+    HARD(0.73)
+    --
+    -emptyShare: double
+    +emptyCells(): int
+  }
+
+  interface "java.util.Iterator<Cell>" as JIterator <<Iterator>> {
+    +hasNext(): boolean
+    +next(): Cell
+  }
+
+  class RowIterator <<Iterator>> {
+    -board: Board
+    -row: int
+    -index: int
+  }
+  class ColumnIterator <<Iterator>> {
+    -board: Board
+    -col: int
+    -index: int
+  }
+  class BoxIterator <<Iterator>> {
+    -board: Board
+    -box: int
+    -index: int
+  }
+}
+
+' =====================================================================
+package "Storage (JSON)" {
+  class GameStorage {
+    -dataDir: Path
+    +loadPrototypeGrid(): Board
+    +saveCompletedGrid(b: Board): void
+    +saveGame(g: SavedGame): void
+    +listSaves(): List<SavedGame>
+    +loadGame(id: String): SavedGame
+  }
+
+  class SavedGame {
+    -savedAt: LocalDateTime
+    -puzzle: Puzzle
+    -entries: int[][]
+    +getId(): String
+  }
+}
+
+' =====================================================================
+' Relationships
+' ---------------------------------------------------------------------
+
+' Front-end
+SudokuApp ..> GameFacade : <<create>>
+SudokuApp ..> BoardView : <<create>>
+ControlPanel --> GameFacade : start / resume
+ControlPanel --> GameState : save, undo, redo,\nhint, unfinished?
+InputHandler --> GameState : select, digit, clear
+
+' Facade
+GameFacade --> "2" PuzzleCreator
+GameFacade --> GameStorage
+GameFacade --> GameState : load / restore
+
+' Observer
+GameObserver <|.. BoardView
+GameState o--> "*" GameObserver : notifies
+
+' Command + Memento
+Command <|.. SetValueCommand
+Command <|.. ClearCellCommand
+SetValueCommand --> GameState : receiver
+ClearCellCommand --> GameState : receiver
+GameState *--> "1" CommandHistory
+CommandHistory *--> "*" HistoryEntry
+HistoryEntry --> "1" Command
+HistoryEntry --> "1" GameMemento : snapshot before
+GameState ..> GameMemento : <<create>> / restore
+
+' Game State uses
+GameState --> "1" Puzzle
+GameState *--> "1" Board : current board
+GameState --> SudokuChecker
+GameState --> HintProvider
+GameState --> GameStorage : save
+
+' Template Method + Prototype
+PuzzleCreator <|-- ScratchPuzzleCreator
+PuzzleCreator <|-- PrototypePuzzleCreator
+PuzzleCreator --> Solver
+PuzzleCreator ..> Puzzle : <<create>>
+ScratchPuzzleCreator ..> GameStorage : stores new grid
+PrototypePuzzleCreator --> "1" Board : prototype
+PrototypeIF <|.. Board
+
+' Strategy
+HintProvider o--> "1" HintStrategy
+HintStrategy <|.. RowHintStrategy
+HintStrategy <|.. ColumnHintStrategy
+HintStrategy <|.. BoxHintStrategy
+HintStrategy ..> Hint : <<create>>
+
+' Board model + Iterator
+Board *--> "81" Cell
+Puzzle *--> "2" Board : solution, start
+Puzzle --> "1" Difficulty
+JIterator <|.. RowIterator
+JIterator <|.. ColumnIterator
+JIterator <|.. BoxIterator
+Board ..> RowIterator : <<create>>
+Board ..> ColumnIterator : <<create>>
+Board ..> BoxIterator : <<create>>
+SudokuChecker ..> Board : iterates
+RowHintStrategy ..> Board : iterates
+
+' Storage
+GameStorage ..> SavedGame : reads / writes
+SavedGame --> "1" Puzzle
+
+' =====================================================================
+' Notes
+note top of PuzzleCreator
+  **Template Method**: create() is final and runs:
+  1. obtainCompleteGrid()   <i>(abstract; differs per subclass)</i>
+  2. eraseCells(difficulty)
+  3. hasSingleSolution()    <i>(requirement 1)</i>
+  4. new Puzzle(...)
+end note
+
+note bottom of PrototypePuzzleCreator
+  **Prototype**: obtainCompleteGrid()
+  returns prototype.copy() (deep copy,
+  so the stored grid is never changed).
+end note
+
+note right of CommandHistory
+  **Command + Memento**, one history:
+  run: snapshot before, execute, push undo, clear redo
+  undo: restore snapshot, move entry to redo
+  redo: execute again, move entry back to undo
+  CommandHistory is the <i>caretaker</i>.
+end note
+
+note bottom of HintProvider
+  **Open decision**: what a hint does, who picks
+  the strategy, and whether a hint is undoable.
+end note
+
+' =====================================================================
+legend right
+  <b>Arrows</b>
+  |= Arrow |= Meaning |
+  | A <U+2500><U+2500><U+25B7> B (solid, hollow triangle) | <b>Inheritance</b>: A extends B |
+  | A <U+2504><U+2504><U+25B7> B (dashed, hollow triangle) | <b>Implements</b>: A implements interface B |
+  | A <U+25C6><U+2500><U+2500>> B (filled diamond) | <b>Composition</b>: A owns B; B lives and dies with A |
+  | A <U+25C7><U+2500><U+2500>> B (hollow diamond) | <b>Aggregation</b>: A holds B, but B exists on its own |
+  | A <U+2500><U+2500>> B (solid, open arrow) | <b>Association</b>: A keeps a reference to B |
+  | A <U+2504><U+2504>> B (dashed, open arrow) | <b>Dependency</b>: A uses or creates B temporarily |
+  | numbers ("1", "*", "81") | <b>Multiplicity</b>: how many B per A |
+
+  <b>Members</b>:  + public   - private   # protected   ~ package
+  <i>italic</i> = abstract,  <<name>> = design pattern / stereotype
+
+  <b>Design patterns</b> (class colour)
+  |<#FFE0B2> Facade |<#C8E6C9> Template Method |<#B3E5FC> Prototype |<#F8BBD0> Observer |
+  |<#D1C4E9> Command |<#FFF9C4> Memento |<#B2DFDB> Strategy |<#E0E0E0> Iterator |
+endlegend
+
+@enduml
