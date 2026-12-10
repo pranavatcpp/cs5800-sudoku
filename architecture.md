@@ -112,15 +112,15 @@ The exact file layout and JSON format are not decided yet.
 
 Difficulty is the share of the 81 cells that are left empty. The erase step of `PuzzleCreator` applies it, so new games and quick games use exactly the same rule.
 
-| Level  | Empty cells | Givens (approx.) |
-|--------|-------------|------------------|
-| Easy   | 50%         | 40               |
-| Medium | 65%         | 28               |
-| Hard   | 80%         | 16               |
+| Level  | Empty cells | Empty / 81 | Givens |
+|--------|-------------|------------|--------|
+| Easy   | 55%         | 45         | 36     |
+| Medium | 64%         | 52         | 29     |
+| Hard   | 73%         | 59         | 22     |
 
-These thresholds are provisional.
+These values follow what is typical for standard 9×9 puzzles. Most have 55% to 73% of their cells empty, which leaves 22 to 36 givens, and the average is around 63–65% empty. Easy and Hard sit at the two ends of that range, and Medium sits at the average.
 
-> **Known limit for Hard:** no Sudoku with fewer than 17 givens has a unique solution. That means 80% empty (16 givens) can never satisfy requirement 1. Hard must either be lowered or capped at the highest share of empty cells that still leaves exactly one solution.
+> **Note for Hard:** 22 givens is well above the 17-given minimum for a unique solution, so Hard can always meet requirement 1. Erasing cells at random doesn't always get that low while keeping a single solution, though, so the generator may need several attempts to reach 59 empty cells.
 
 ## Main flows
 
@@ -153,7 +153,7 @@ These thresholds are provisional.
 | All puzzle logic stays in the Puzzle Engine | Decided |
 | Puzzles are made by erasing cells from completed grids | Decided |
 | Completed grids are both generated and pre-built, with one pre-built game | Decided |
-| Difficulty is measured by the share of empty cells | Decided (thresholds provisional) |
+| Difficulty is measured by the share of empty cells: Easy 55%, Medium 64%, Hard 73% | Decided |
 | Design patterns (see [design-patterns.md](design-patterns.md)) | Decided |
 | GameFacade is the entry point for new, quick, and resumed games | Decided |
 | Puzzle creation follows one Template Method, with separate scratch and prototype subclasses | Decided |
