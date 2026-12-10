@@ -14,7 +14,7 @@ class GameFacade <<Facade>> {
   .. fast half (Swing UI thread) ..
   +startGame(p: Puzzle)
   +resumeGame(s: SavedGame)
-  +listSaves(): List<SavedGame>
+  +listSaves(): List<String>
 }
 
 abstract class PuzzleCreator <<Template Method>> {

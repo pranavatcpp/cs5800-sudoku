@@ -61,7 +61,7 @@ Commands and `GameMemento` stay in `sudoku.state`, because they use package-priv
 
 Every step ends in a **checkpoint**. `./mvnw test` passes, the user reviews and tests that step, and its prompt is logged in `prompts.md`. Only then does the next step start.
 
-### Step 0: Project skeleton
+### Step 0: Project skeleton ✅
 - **Prerequisite:** Maven is not installed. Run `brew install maven` once, either the user or Claude with the user's approval.
 - Create `pom.xml`:
   - Java 21
@@ -73,7 +73,7 @@ Every step ends in a **checkpoint**. `./mvnw test` passes, the user reviews and 
 - Add a `.gitignore` covering `target/` and `data/saves/*.json`.
 - **Checkpoint:** `./mvnw -q test` runs with 0 tests and the build succeeds.
 
-### Step 1: Board model (`sudoku.model`)
+### Step 1: Board model (`sudoku.model`) ✅
 - **Classes:**
   - `Cell`: row, column, value, and where the value came from (`GIVEN`, `HINT`, or `USER`). `isLocked()` is true for `GIVEN` and `HINT`. Includes `copy()`.
   - `Board`: a 9×9 grid of `Cell`.
@@ -93,7 +93,7 @@ Every step ends in a **checkpoint**. `./mvnw test` passes, the user reviews and 
   - `isLocked()` is true for `GIVEN` and `HINT` cells, and false for `USER` cells.
 - **Checkpoint:** model tests pass.
 
-### Step 2: Engine core (`sudoku.engine`)
+### Step 2: Engine core (`sudoku.engine`) ✅
 - **Classes:**
   - `SudokuChecker`:
     - `findConflicts(board)` returns every cell that has a duplicate in its row, column, or box (requirement 6).
@@ -108,7 +108,7 @@ Every step ends in a **checkpoint**. `./mvnw test` passes, the user reviews and 
   - `BoardGenerator.generate()` returns a board with no empty cells that `SudokuChecker.isSolved` accepts, and different seeds give different boards
 - **Checkpoint:** engine tests pass.
 
-### Step 3: Puzzle creation and hints (`sudoku.engine.creation`, `sudoku.engine.hint`)
+### Step 3: Puzzle creation and hints (`sudoku.engine.creation`, `sudoku.engine.hint`) ✅
 - **Creation classes:**
   - `PuzzleCreator` (abstract): `final create(d)` runs three steps:
     1. `obtainCompleteGrid()`, which is abstract. Each subclass supplies a full, valid board here.
@@ -143,7 +143,7 @@ Every step ends in a **checkpoint**. `./mvnw test` passes, the user reviews and 
   - Asking for a hint on a given, a hinted cell, or a filled cell returns no hint.
 - **Checkpoint:** generation is timed. A Hard puzzle is created in under about 2 seconds on average.
 
-### Step 4: Game state (`sudoku.state`)
+### Step 4: Game state (`sudoku.state`) ✅
 - **Classes:**
   - `GameState`: holds the puzzle, the board, the selection, the conflicts, the solved flag, the hinted cells, and the observers.
   - `GameObserver`
@@ -174,7 +174,7 @@ Every step ends in a **checkpoint**. `./mvnw test` passes, the user reviews and 
   - **The user can change their own entries:** enter 5, overwrite it with 7, then clear it. Each step is applied and is a separate undoable move. A given or hinted cell refuses the same changes.
 - **Checkpoint:** state tests pass.
 
-### Step 5: Storage (`sudoku.storage`)
+### Step 5: Storage (`sudoku.storage`) ✅
 - `GameStorage` uses Gson. It takes the data directory as a constructor argument, so tests can use a temporary directory. Its methods:
   - `loadPrototypeGrid()`
   - `saveCompletedGrid(board)`, which appends to `generated.json`
@@ -193,7 +193,7 @@ Every step ends in a **checkpoint**. `./mvnw test` passes, the user reviews and 
   - The prototype loads, and `SudokuChecker` accepts it as solved.
 - **Checkpoint:** storage tests pass.
 
-### Step 6: Facade (`sudoku.facade`)
+### Step 6: Facade (`sudoku.facade`) ✅
 - `GameFacade` wires the creators, storage, and Game State together. Each way of starting a game is split into two halves, so the slow work can run off Swing's UI thread (see step 7):
   - **Slow half: safe on a background thread.** These never touch Game State or Swing.
     - `createNewPuzzle(d): Puzzle`, using the scratch creator
@@ -208,7 +208,7 @@ Every step ends in a **checkpoint**. `./mvnw test` passes, the user reviews and 
   - The `create…` and `loadSave` methods don't change Game State and don't notify observers.
 - **Checkpoint:** facade tests pass.
 
-### Step 7: Swing UI (`sudoku.ui`, `SudokuApp`)
+### Step 7: Swing UI (`sudoku.ui`, `SudokuApp`) ✅
 - **`BoardView`** (a `JPanel`, implements `GameObserver`):
   - draws the grid with thick lines around each box
   - shows givens and hinted cells in bold, so both read as locked clues
@@ -239,7 +239,7 @@ Every step ends in a **checkpoint**. `./mvnw test` passes, the user reviews and 
 - **Unit test:** with a fake facade, check that `create…` runs off the UI thread (`SwingUtilities.isEventDispatchThread()` is false) and `startGame` runs on it.
 - **Checkpoint:** a manual run with `./mvnw exec:java`, where the user plays a game. While a Hard puzzle generates, the window stays responsive and shows "Generating…".
 
-### Step 8: Acceptance tests (`sudoku.acceptance`)
+### Step 8: Acceptance tests (`sudoku.acceptance`) ✅
 There is one JUnit test class for each requirement and use case. The tests drive `GameFacade` and `GameState` directly, with no Swing involved, and each class name shows what it covers:
 
 | Test class | Covers |
@@ -261,7 +261,7 @@ There is one JUnit test class for each requirement and use case. The tests drive
 - So that key mapping can be tested without a window, `InputHandler` keeps its logic in a plain method, `handleKeyCode(int)`.
 - **Checkpoint:** the full `./mvnw test` passes.
 
-### Step 9: Docs sync (after the code works)
+### Step 9: Docs sync (after the code works) ✅
 - Update `architecture.md` and `design-patterns.md`:
   - Maven, Swing, and Gson
   - the actual class locations for each pattern, which the assignment asks for

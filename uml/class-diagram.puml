@@ -80,7 +80,7 @@ package "Facade" {
     .. fast half (Swing UI thread) ..
     +startGame(p: Puzzle): void
     +resumeGame(s: SavedGame): void
-    +listSaves(): List<SavedGame>
+    +listSaves(): List<String>
   }
 }
 
@@ -313,8 +313,8 @@ package "Storage (JSON)" {
     -dataDir: Path
     +loadPrototypeGrid(): Board
     +saveCompletedGrid(b: Board): void
-    +saveGame(g: SavedGame): void
-    +listSaves(): List<SavedGame>
+    +saveGame(g: SavedGame): String
+    +listSaves(): List<String>
     +loadGame(id: String): SavedGame
   }
 

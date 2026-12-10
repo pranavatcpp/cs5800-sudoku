@@ -148,3 +148,11 @@ implement the engine core and tell me how it works so i can test it
 
 build puzzle creation, hints and game state
 
+# prompt 19 
+
+build storage and the facade
+
+# prompt 20 
+
+build the swing UI, Acceptance test, and Docs Syn 
+
