@@ -1,0 +1,11 @@
+# Build output
+target/
+
+# Saved games are created while playing; keep the folder, not the saves
+data/saves/*.json
+
+# IDE and OS files
+.idea/
+*.iml
+.vscode/
+.DS_Store
