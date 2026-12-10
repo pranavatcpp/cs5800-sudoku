@@ -3,7 +3,6 @@ package sudoku.storage;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
@@ -17,7 +16,11 @@ import sudoku.model.Puzzle;
 import sudoku.model.TestBoards;
 import sudoku.state.GameState;
 
-/** Game State saves straight to storage; a resumed game matches what was saved. */
+/**
+ * A game saved from Game State and restored into a new Game State matches
+ * what was saved. Game State only supplies and accepts the data; storage
+ * writes and reads it (in the app, GameFacade connects the two).
+ */
 class SaveAndResumeTest {
 
     @TempDir
@@ -25,8 +28,12 @@ class SaveAndResumeTest {
 
     private static final LocalDateTime TIME = LocalDateTime.of(2026, 12, 9, 15, 42, 10);
 
-    private GameState playedGame(GameStorage storage) {
-        GameState state = new GameState(storage);
+    private static String save(GameStorage storage, GameState state) {
+        return storage.saveGame(new SavedGame(TIME, state.getPuzzle(), state.getUserEntries(), state.getHints()));
+    }
+
+    private GameState playedGame() {
+        GameState state = new GameState();
         state.load(new Puzzle(TestBoards.solved(), Board.fromGivens(TestBoards.UNIQUE_PUZZLE), Difficulty.HARD));
         state.select(0, 2);
         state.enterDigit(4);      // correct entry
@@ -40,10 +47,10 @@ class SaveAndResumeTest {
     @Test
     void savedGameResumesWithGivensEntriesAndLockedHints() {
         GameStorage storage = new GameStorage(dataDir);
-        GameState original = playedGame(storage);
-        String id = original.save(TIME);
+        GameState original = playedGame();
+        String id = save(storage, original);
 
-        GameState resumed = new GameState(storage);
+        GameState resumed = new GameState();
         SavedGame saved = storage.loadGame(id);
         resumed.restore(saved.getPuzzle(), saved.getEntries(), saved.getHints());
 
@@ -63,9 +70,9 @@ class SaveAndResumeTest {
     @Test
     void resumedHintStaysLockedAndCanNotBeUndone() {
         GameStorage storage = new GameStorage(dataDir);
-        String id = playedGame(storage).save(TIME);
+        String id = save(storage, playedGame());
 
-        GameState resumed = new GameState(storage);
+        GameState resumed = new GameState();
         SavedGame saved = storage.loadGame(id);
         resumed.restore(saved.getPuzzle(), saved.getEntries(), saved.getHints());
 
@@ -78,13 +85,5 @@ class SaveAndResumeTest {
         resumed.undo();
         assertEquals(6, resumed.getValue(0, 3));
         assertTrue(resumed.isLocked(0, 3));
-    }
-
-    @Test
-    void savingNeedsALoadedGameAndStorage() {
-        assertThrows(IllegalStateException.class, () -> new GameState(new GameStorage(dataDir)).save());
-        GameState noStorage = new GameState();
-        noStorage.load(new Puzzle(TestBoards.solved(), Board.fromGivens(TestBoards.UNIQUE_PUZZLE), Difficulty.EASY));
-        assertThrows(IllegalStateException.class, noStorage::save);
     }
 }

@@ -83,7 +83,7 @@ note right of HintProvider
   2. try row, then column, then box: each returns
      a digit only if exactly one is missing from its unit
   3. accept the first digit that matches the solution
-  4. otherwise use the solution's value <i>(proposed)</i>
+  4. otherwise use the solution's value (source "solution")
   GameState then writes it and locks the cell (HINT).
 end note
 

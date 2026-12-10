@@ -10,6 +10,10 @@ package "Front-end (Swing)" {
   class "SwingWorker\n(background thread)" as Worker
 }
 
+package "Controller" {
+  class GameController
+}
+
 package "Facade" {
   class GameFacade <<Facade>>
 }
@@ -31,21 +35,26 @@ package "Board Model" {
 
 package "Storage (JSON)" {
   class GameStorage
+  class GameJsonConverter
+  class GameDataValidator
 }
 
-UI --> Worker : 1a. new / quick / resume:\nstart background work
+UI --> GameController : 1. buttons
+GameController --> Worker : 1a. new / quick / resume:\nstart background work
 Worker --> GameFacade : 1b. slow half:\ncreate puzzle / load save
-UI --> GameFacade : 1c. fast half on UI thread:\nstart / resume game
-UI --> GameState : 2. moves, undo, redo,\nsave, hint
+GameController --> GameFacade : 1c. fast half on UI thread:\nstart / resume game; save
+GameController --> GameState : 2. hint, undo, redo
+UI --> GameState : 2. keys and clicks:\nselect, digit, clear
 GameState ..> UI : 3. notifies changes\n(Observer, UI thread)
 
 GameFacade --> PuzzleCreator : makes puzzle
 GameFacade --> GameState : loads game
-GameFacade --> GameStorage : reads saves
+GameFacade --> GameStorage : save, load,\nlist saves
+GameStorage --> GameJsonConverter : JSON
+GameStorage --> GameDataValidator : validate
 
 GameState --> SudokuChecker : conflicts? solved?
 GameState --> HintProvider : hint for\nselected cell
-GameState --> GameStorage : save game
 GameState --> Board : current board
 
 PuzzleCreator --> BoardGenerator : full board\n(new game)
@@ -58,10 +67,12 @@ legend right
   | A <U+2500><U+2500>> B | A calls or uses B |
   | A <U+2504><U+2504>> B | A sends notifications to B,\nwithout depending on B's class |
   Numbers show the main flow:
-  1. The UI starts a game. The slow work (making a
-     puzzle, reading a save) runs on a background
-     worker, then the result is loaded on the UI thread.
-  2. The UI sends player actions to GameState.
+  1. A button goes to the GameController, which starts
+     a game. The slow work (making a puzzle, reading a
+     save) runs on a background worker, then the result
+     is loaded on the UI thread.
+  2. Player actions reach GameState: board input
+     directly, buttons through the controller.
   3. GameState notifies the UI, which redraws.
   Colours mark a design pattern; see the other diagrams.
 endlegend

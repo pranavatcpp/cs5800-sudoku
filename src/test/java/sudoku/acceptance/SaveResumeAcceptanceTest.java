@@ -22,7 +22,7 @@ class SaveResumeAcceptanceTest extends AcceptanceTestBase {
         click(1, 1);
         press(KeyEvent.VK_2);   // wrong, but still saved
         int[][] board = game.getBoard().toValues();
-        String id = game.save();
+        String id = facade.saveGame();
 
         // Later: the player starts something else, then resumes the save
         startNewGame(Difficulty.HARD);
@@ -41,7 +41,7 @@ class SaveResumeAcceptanceTest extends AcceptanceTestBase {
         startKnownGame();
         click(0, 2);
         press(KeyEvent.VK_1);
-        String id = game.save();
+        String id = facade.saveGame();
         facade.resumeGame(facade.loadSave(id));
 
         click(0, 2);
@@ -54,9 +54,9 @@ class SaveResumeAcceptanceTest extends AcceptanceTestBase {
         startKnownGame();
         click(0, 2);
         press(KeyEvent.VK_4);
-        String first = game.save();
+        String first = facade.saveGame();
         press(KeyEvent.VK_DELETE);
-        String second = game.save();
+        String second = facade.saveGame();
 
         assertEquals(2, facade.listSaves().size());
         facade.resumeGame(facade.loadSave(first));

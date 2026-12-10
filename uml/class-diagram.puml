@@ -1,7 +1,7 @@
 @startuml SudokuClassDiagram
 ' Sudoku: UML class diagram (Part 1, Monolith)
 ' Based on CLAUDE.md, architecture.md and design-patterns.md.
-' Class names are provisional; no code exists yet.
+' Matches the code in src/main/java/sudoku (after the refactoring pass).
 
 !pragma layout smetana
 title Sudoku Application: Class Diagram (Part 1, Monolith)
@@ -37,32 +37,67 @@ package "Front-end" {
   }
 
   class BoardView <<Observer>> {
-    -cellViews: CellView[9][9]
     +onGameLoaded(state: GameState): void
     +onBoardChanged(state: GameState): void
     +onSelectionChanged(state: GameState): void
     +onGameSolved(state: GameState): void
-    -redraw(state: GameState): void
+    #paintComponent(g: Graphics): void
   }
 
   class InputHandler {
     -gameState: GameState
-    +handleKey(key: KeyEvent): void
-    +handleClick(row: int, col: int): void
+    +handleKeyCode(keyCode: int): boolean
+    +handleCellClick(row: int, col: int): void
+    +setEnabled(enabled: boolean): void
   }
 
-  class ControlPanel {
+  class ControlPanel <<Observer>> {
+    -gameState: GameState
+    .. GameView ..
+    +confirmDiscard(): boolean
+    +chooseSave(ids: List<String>): Optional<String>
+    +showStatus(message: String): void
+    +showMessage(title: String, message: String): void
+    +showError(title: String, message: String): void
+    +setBusy(busy: boolean): void
+  }
+
+  class BackgroundTask {
+    +{static} run(slow, onSuccess, onFailure, always): SwingWorker
+  }
+}
+
+' =====================================================================
+package "Controller" {
+  class GameController {
     -facade: GameFacade
     -gameState: GameState
-    +onNewGame(d: Difficulty): void
-    +onQuickGame(d: Difficulty): void
-    +onResume(saveId: String): void
-    +onSave(): void
-    +onUndo(): void
-    +onRedo(): void
-    +onHint(): void
+    -runner: TaskRunner
+    -view: GameView
+    -busy: boolean
+    +setView(v: GameView): void
+    +newGame(d: Difficulty): void
+    +quickGame(d: Difficulty): void
+    +resume(): void
+    +save(): void
+    +hint(): void
+    +undo(): void
+    +redo(): void
     -confirmDiscard(): boolean
     -runInBackground(slowHalf, fastHalf): void
+  }
+
+  interface GameView {
+    +confirmDiscard(): boolean
+    +chooseSave(ids: List<String>): Optional<String>
+    +showStatus(message: String): void
+    +showMessage(title: String, message: String): void
+    +showError(title: String, message: String): void
+    +setBusy(busy: boolean): void
+  }
+
+  interface TaskRunner {
+    +run(slow, onSuccess, onFailure, always): void
   }
 }
 
@@ -80,6 +115,7 @@ package "Facade" {
     .. fast half (Swing UI thread) ..
     +startGame(p: Puzzle): void
     +resumeGame(s: SavedGame): void
+    +saveGame(): String
     +listSaves(): List<String>
   }
 }
@@ -98,28 +134,28 @@ package "Game State" {
     -checker: SudokuChecker
     -hintProvider: HintProvider
     -hints: List<Hint>
-    -storage: GameStorage
     .. game lifecycle ..
     +load(p: Puzzle): void
-    +restore(s: SavedGame): void
+    +restore(p: Puzzle, entries: int[][], hints: List<Hint>): void
     +hasUnfinishedProgress(): boolean
-    +save(): void
+    +getUserEntries(): int[][]
+    +getHints(): List<Hint>
     .. player actions ..
     +select(row: int, col: int): void
     +moveSelection(dRow: int, dCol: int): void
     +enterDigit(digit: int): void
     +clearCell(): void
-    +undo(): void
-    +redo(): void
+    +undo(): boolean
+    +redo(): boolean
     +applyHint(): Optional<Hint>
     .. Memento (originator) ..
-    +createMemento(): GameMemento
-    +restoreMemento(m: GameMemento): void
+    ~createMemento(): GameMemento
+    ~restoreMemento(m: GameMemento): void
     ~setValue(row: int, col: int, value: int): void
     .. Observer (subject) ..
     +addObserver(o: GameObserver): void
     +removeObserver(o: GameObserver): void
-    -notifyObservers(event: GameEvent): void
+    -afterBoardChange(): void
   }
 
   interface GameObserver <<Observer>> {
@@ -151,9 +187,9 @@ package "Game State" {
   class CommandHistory <<Memento>> {
     -undoStack: Deque<HistoryEntry>
     -redoStack: Deque<HistoryEntry>
-    +run(c: Command, s: GameState): void
-    +undo(s: GameState): boolean
-    +redo(s: GameState): boolean
+    ~run(c: Command, before: GameMemento): void
+    ~undo(): Optional<HistoryEntry>
+    ~redo(): Optional<HistoryEntry>
     +clearRedo(): void
     +clear(): void
   }
@@ -166,8 +202,8 @@ package "Game State" {
   class GameMemento <<Memento>> {
     -values: int[][] {readOnly}
     -origins: CellOrigin[][] {readOnly}
-    ~getValues(): int[][]
-    ~getOrigins(): CellOrigin[][]
+    ~value(row: int, col: int): int
+    ~origin(row: int, col: int): CellOrigin
   }
 }
 
@@ -182,7 +218,6 @@ package "Puzzle Engine" {
 
   class ScratchPuzzleCreator <<Template Method>> {
     -generator: BoardGenerator
-    -storage: GameStorage
     #obtainCompleteGrid(): Board
   }
 
@@ -310,12 +345,28 @@ package "Board Model" {
 ' =====================================================================
 package "Storage (JSON)" {
   class GameStorage {
-    -dataDir: Path
+    -gridsDir: Path
+    -savesDir: Path
     +loadPrototypeGrid(): Board
     +saveCompletedGrid(b: Board): void
     +saveGame(g: SavedGame): String
     +listSaves(): List<String>
     +loadGame(id: String): SavedGame
+    -readText(p: Path): String
+    -writeText(p: Path, text: String): void
+  }
+
+  class GameJsonConverter {
+    ~readGrid(json: String, what: String): Board
+    ~readGrids(json: String, what: String): List<Board>
+    ~writeGrids(boards: List<Board>): String
+    ~readSave(json: String, what: String): SavedGame
+    ~writeSave(g: SavedGame): String
+  }
+
+  class GameDataValidator {
+    ~requireSolvedGrid(b: Board, what: String): void
+    ~requireValidSave(g: SavedGame, what: String): void
   }
 
   class SavedGame {
@@ -323,7 +374,6 @@ package "Storage (JSON)" {
     -puzzle: Puzzle
     -entries: int[][]
     -hints: List<Hint>
-    +getId(): String
   }
 }
 
@@ -333,9 +383,15 @@ package "Storage (JSON)" {
 
 ' Front-end
 SudokuApp ..> GameFacade : <<create>>
+SudokuApp ..> GameController : <<create>>
 SudokuApp ..> BoardView : <<create>>
-ControlPanel --> GameFacade : slow half in a SwingWorker,\nfast half on UI thread
-ControlPanel --> GameState : save, undo, redo,\nhint, unfinished?
+ControlPanel --> GameController : button presses
+GameView <|.. ControlPanel
+GameController --> GameView : dialogs, status, busy
+GameController --> TaskRunner : slow half
+TaskRunner ..> BackgroundTask : BackgroundTask::run\nin the app
+GameController --> GameFacade : start, resume, save
+GameController --> GameState : hint, undo, redo,\nunfinished?
 InputHandler --> GameState : select, digit, clear
 
 ' Facade
@@ -345,6 +401,7 @@ GameFacade --> GameState : startGame / resumeGame
 
 ' Observer
 GameObserver <|.. BoardView
+GameObserver <|.. ControlPanel
 GameState o--> "*" GameObserver : notifies
 
 ' Command + Memento
@@ -363,7 +420,6 @@ GameState --> "1" Puzzle
 GameState *--> "1" Board : current board
 GameState --> SudokuChecker
 GameState --> HintProvider
-GameState --> GameStorage : save
 
 ' Template Method + Prototype
 PuzzleCreator <|-- ScratchPuzzleCreator
@@ -371,7 +427,7 @@ PuzzleCreator <|-- PrototypePuzzleCreator
 PuzzleCreator --> Solver : exactly one solution?
 PuzzleCreator ..> Puzzle : <<create>>
 ScratchPuzzleCreator --> BoardGenerator : full, valid board
-ScratchPuzzleCreator ..> GameStorage : stores new grid
+GameFacade ..> GameStorage : stores new grid\n(generated.json)
 PrototypePuzzleCreator --> "1" Board : prototype
 PrototypeIF <|.. Board
 
@@ -399,6 +455,8 @@ RowHintStrategy ..> Board : iterates
 
 ' Storage
 GameStorage ..> SavedGame : reads / writes
+GameStorage *--> GameJsonConverter : JSON
+GameStorage *--> GameDataValidator : validate
 SavedGame --> "1" Puzzle
 
 ' =====================================================================
@@ -435,7 +493,7 @@ note bottom of HintProvider
   **Hints** (selected empty cell only):
   try row, then column, then box; accept the first
   digit that matches the solution, otherwise use the
-  solution's value <i>(proposed)</i>. GameState writes it and
+  solution's value. GameState writes it and
   locks the cell. Hints are not commands: they can't be
   undone, they clear redo, and restoreMemento() puts
   them back after every undo.
@@ -445,6 +503,16 @@ note right of GameFacade
   Slow half never touches GameState or Swing,
   so it runs on a background SwingWorker.
   Fast half runs on the UI thread.
+  saveGame() reads GameState and writes through
+  GameStorage, so GameState never depends on storage.
+end note
+
+note bottom of GameController
+  Workflows (refactored out of ControlPanel):
+  confirm before discarding progress (req. 7),
+  run the slow half via TaskRunner, then the fast
+  half, report errors, ignore requests while busy.
+  Tested with a scripted GameView, no Swing.
 end note
 
 ' =====================================================================

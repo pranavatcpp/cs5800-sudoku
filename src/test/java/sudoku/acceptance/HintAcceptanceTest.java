@@ -93,7 +93,7 @@ class HintAcceptanceTest extends AcceptanceTestBase {
         game.applyHint();
         assertFalse(game.redo(), "a hint clears redo");
 
-        String id = game.save();
+        String id = facade.saveGame();
         startNewGame(Difficulty.EASY);
         facade.resumeGame(facade.loadSave(id));
         assertEquals(4, game.getValue(0, 2));

@@ -112,7 +112,7 @@ class GameStorageTest {
         int[][] entries = new int[9][9];
         entries[0][2] = 4;
         entries[1][1] = 2; // wrong entries are saved as they are
-        List<Hint> hints = List.of(new Hint(0, 3, 6, "row"), new Hint(8, 8, 9, "solution"));
+        List<Hint> hints = List.of(new Hint(0, 3, 6, "row"), new Hint(8, 0, 3, "solution"));
         GameStorage storage = storage();
 
         String id = storage.saveGame(new SavedGame(TIME, puzzle(), entries, hints));
@@ -165,6 +165,23 @@ class GameStorageTest {
     }
 
     @Test
+    void aSaveThatBreaksTheRulesIsCaughtWhenLoadedAndRefusedWhenSaved() throws IOException {
+        GameStorage storage = storage();
+        String id = storage.saveGame(new SavedGame(TIME, puzzle(), new int[9][9], List.of()));
+        Path file = dataDir.resolve("saves/" + id + ".json");
+        // Hand-edit the file: a hint whose value doesn't match the solution
+        String json = Files.readString(file).replace("\"hints\": []",
+                "\"hints\": [{\"row\": 0, \"col\": 2, \"value\": 1, \"source\": \"row\"}]");
+        Files.writeString(file, json);
+        assertThrows(StorageException.class, () -> storage.loadGame(id));
+
+        int[][] onGiven = new int[9][9];
+        onGiven[0][0] = 5;
+        assertThrows(StorageException.class,
+                () -> storage.saveGame(new SavedGame(TIME, puzzle(), onGiven, List.of())));
+    }
+
+        @Test
     void idsThatAreNotDatesAreRejected() {
         assertThrows(StorageException.class, () -> storage().loadGame("../../secret"));
         assertThrows(StorageException.class, () -> storage().loadGame(null));

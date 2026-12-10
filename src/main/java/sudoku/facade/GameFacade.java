@@ -1,5 +1,6 @@
 package sudoku.facade;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import sudoku.engine.creation.PrototypePuzzleCreator;
 import sudoku.engine.creation.PuzzleCreator;
@@ -12,8 +13,9 @@ import sudoku.storage.SavedGame;
 import sudoku.storage.StorageException;
 
 /**
- * Facade pattern: the single entry point for starting or resuming a game.
- * The UI never deals with the puzzle creators or the storage directly.
+ * Facade pattern: the single entry point for starting, saving and resuming a
+ * game. The UI never deals with the puzzle creators or the storage directly,
+ * and Game State never deals with storage at all.
  *
  * <p>Each way of starting a game is split in two halves so the slow work can
  * run off Swing's UI thread without freezing the window:
@@ -25,7 +27,10 @@ import sudoku.storage.StorageException;
  *       thread. Loads Game State, which notifies the observers.</li>
  * </ul>
  *
- * <p>In-game actions (moves, undo, redo, hints, save) go straight to {@link GameState}.
+ * <p>Saving ({@link #saveGame()}) reads what a save needs from Game State and
+ * writes it through storage, mirroring {@link #loadSave} and {@link #resumeGame}.
+ *
+ * <p>In-game actions (moves, undo, redo, hints) go straight to {@link GameState}.
  */
 public final class GameFacade {
 
@@ -94,6 +99,31 @@ public final class GameFacade {
     /** Ids of all saved games, newest first. */
     public List<String> listSaves() {
         return storage.listSaves();
+    }
+
+    // ------------------------------------------------------------------
+    // Saving (requirement 8, use case 6)
+    // ------------------------------------------------------------------
+
+    /**
+     * Saves the current game: the original puzzle, the player's entries and the
+     * hints, stamped with the current date and time.
+     *
+     * @return the save's id
+     * @throws IllegalStateException if no game is loaded
+     * @throws StorageException if the file can't be written
+     */
+    public String saveGame() {
+        return saveGame(LocalDateTime.now());
+    }
+
+    /** {@link #saveGame()} with an explicit time, so tests get predictable ids. */
+    public String saveGame(LocalDateTime at) {
+        if (!gameState.isLoaded()) {
+            throw new IllegalStateException("no game is loaded");
+        }
+        return storage.saveGame(new SavedGame(at, gameState.getPuzzle(),
+                gameState.getUserEntries(), gameState.getHints()));
     }
 
     // ------------------------------------------------------------------

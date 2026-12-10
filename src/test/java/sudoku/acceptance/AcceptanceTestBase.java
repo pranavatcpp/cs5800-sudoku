@@ -45,7 +45,7 @@ abstract class AcceptanceTestBase {
         Files.writeString(dataDir.resolve("grids/prototype.json"), json.append("]}"));
 
         storage = new GameStorage(dataDir);
-        game = new GameState(storage);
+        game = new GameState();
         facade = new GameFacade(game, storage,
                 new ScratchPuzzleCreator(new BoardGenerator(new Random(11)), new Solver(), new Random(11)),
                 new PrototypePuzzleCreator(storage.loadPrototypeGrid(), new Solver(), new Random(12)));

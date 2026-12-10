@@ -1,3 +1,4 @@
+# session 1 
 ## prompt 1
 
 claude md with the following
@@ -98,7 +99,7 @@ add a small legend so i can understand the arrows. save the plantuml file and an
 
 dont implement anything yet and ask me if any design decision is unclear
 
-# prompt 9 
+## prompt 9 
 
 this is a mess and really not undesratndable 
 we will keep it but i want you to created several clearner ones
@@ -144,15 +145,25 @@ build the project skeleton and Board model
 
 implement the engine core and tell me how it works so i can test it
 
-# prompt 18 
+## prompt 18 
 
 build puzzle creation, hints and game state
 
-# prompt 19 
+## prompt 19 
 
 build storage and the facade
 
-# prompt 20 
+## prompt 20 
 
 build the swing UI, Acceptance test, and Docs Syn 
 
+# session 2 
+
+## prompt 21
+get context from docs and uml
+
+## prompt 22
+separate saving from GameState, move the game workflows out of ControlPanel into a controller, and separate JSON conversion and validation from file handling in GameStorage.
+
+## prompt 23
+update readme and have a clear setup instructions

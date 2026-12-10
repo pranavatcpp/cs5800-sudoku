@@ -5,36 +5,39 @@ High-level architecture for the Sudoku application. The requirements and use cas
 ## Overview
 
 ```
-          User
-           ⇅
-   ┌──────────────────┐
-   │    Front-end     │  draws the board, captures input
-   └──────────────────┘
-      │       │     ▲
-      │start /│     │ notifications (Observer)
-      │resume │     │
-      ▼       │     │
-   ┌────────────┐   │
-   │ GameFacade │   │   (Facade)
-   └────────────┘   │
-      │      │   moves, undo/redo, save
-      │      ▼      │
-      │   ┌──────────────────┐        ┌─────────────────┐
-      │   │   Game State     │ ⇄⇄⇄⇄⇄⇄ │ Storage (JSON)  │
-      │   │  Command         │        │  - grids        │
-      │   │  Memento         │        │  - saved games  │
-      │   └──────────────────┘        └─────────────────┘
-      ▼            ⇅                           ▲
-   ┌───────────────────────────────┐           │
-   │         Puzzle Engine         │           │
-   │  PuzzleCreator (Template      │           │
-   │    Method)                    │           │
-   │   ├ ScratchPuzzleCreator      │           │
-   │   └ PrototypePuzzleCreator ───┼───────────┘
-   │       (Prototype)             │
-   │  Checker                      │
-   │  HintStrategy (Strategy)      │
-   └───────────────────────────────┘
+                      User
+                       ⇅
+        ┌────────────────────────────────┐
+        │           Front-end            │  draws the board, captures
+        └────────────────────────────────┘  input, shows dialogs
+           │ buttons             │ keys, clicks       ▲
+           ▼                     │                    │
+        ┌──────────────────┐     │                    │ notifications
+        │  GameController  │     │                    │ (Observer)
+        │   (workflows)    │     │                    │
+        └──────────────────┘     │                    │
+           │ start,       │ hint, undo, redo          │
+           │ resume,      │      │                    │
+           │ save         ▼      ▼                    │
+           │         ┌───────────────────────┐        │
+           │         │      Game State       │────────┘
+           │         │   Command, Memento    │
+           ▼         └───────────────────────┘
+  ┌──────────────────┐   ▲   loads      ⇅ conflicts, solved, hints
+  │    GameFacade    │───┘   ┌───────────────────────────────┐
+  │     (Facade)     │──────▶│         Puzzle Engine         │
+  └──────────────────┘ make  │  PuzzleCreator (Template      │
+           │          puzzle │    Method)                    │
+           │                 │   ├ ScratchPuzzleCreator      │
+           │ save, load,     │   └ PrototypePuzzleCreator    │
+           │ list saves      │       (Prototype)             │
+           ▼                 │  Checker                      │
+  ┌─────────────────────┐    │  HintStrategy (Strategy)      │
+  │   Storage (JSON)    │    └───────────────────────────────┘
+  │  GameStorage        │  files
+  │  GameJsonConverter  │  JSON ⇄ objects
+  │  GameDataValidator  │  content makes sense
+  └─────────────────────┘
 
    Board model: cells + Row/Column/Box iterators (Iterator), shared by all components
 ```
@@ -50,13 +53,14 @@ High-level architecture for the Sudoku application. The requirements and use cas
 |---|---|---|
 | `sudoku` | App entry point | `SudokuApp` |
 | `sudoku.ui` | Front-end | `BoardView`, `ControlPanel`, `InputHandler`, `BackgroundTask` |
+| `sudoku.controller` | Controller | `GameController`, `GameView`, `TaskRunner` |
 | `sudoku.facade` | GameFacade | `GameFacade` |
 | `sudoku.state` | Game State | `GameState`, `GameObserver`, `Command`, `SetValueCommand`, `ClearCellCommand`, `CommandHistory`, `HistoryEntry`, `GameMemento` |
 | `sudoku.engine` | Puzzle Engine | `SudokuChecker`, `Solver`, `BoardGenerator` |
 | `sudoku.engine.creation` | Puzzle Engine | `PuzzleCreator`, `ScratchPuzzleCreator`, `PrototypePuzzleCreator` |
 | `sudoku.engine.hint` | Puzzle Engine | `HintProvider`, `HintStrategy`, `RowHintStrategy`, `ColumnHintStrategy`, `BoxHintStrategy`, `Hint` |
 | `sudoku.model` | Board model | `Board`, `Cell`, `CellOrigin`, `Puzzle`, `Difficulty`, `Prototype`, `RowIterator`, `ColumnIterator`, `BoxIterator` |
-| `sudoku.storage` | Storage | `GameStorage`, `SavedGame`, `StorageException` |
+| `sudoku.storage` | Storage | `GameStorage`, `GameJsonConverter`, `GameDataValidator`, `SavedGame`, `StorageException` |
 
 ## Components
 
@@ -68,24 +72,34 @@ High-level architecture for the Sudoku application. The requirements and use cas
   - Backspace/Delete clear a value
   - every other key is ignored
 - Has no Sudoku logic and no game state of its own.
-- Calls the **GameFacade** to start a new game, start a quick game, or resume a saved game.
-- Sends in-game actions (moves, undo, redo, save) straight to **Game State**.
+- Button presses go to the **GameController**, which runs the workflow. The Front-end only shows what the controller asks it to: dialogs, the status line, and the busy state.
+- Keys and clicks on the board (moves and selection) go straight to **Game State** through `InputHandler`.
 - Registers as an observer of Game State and redraws when it is notified.
 - Before starting a new game or a quick game, asks Game State whether there is unfinished progress. If there is, it asks the user to confirm before throwing that progress away (requirement 7).
 - **Keeps slow work off Swing's UI thread.** Generating a puzzle and loading a save run in a background `SwingWorker` (wrapped by `BackgroundTask`), so the window never freezes. The result is handed back to the UI thread, which loads it into Game State. Game State and Swing components are only ever touched on the UI thread. While the worker runs, the game controls and board input are disabled, and "Generating…" is shown.
 - Classes:
   - `BoardView` draws the board: givens in bold black, hints in bold green, user entries in blue, conflicts in red on pink, the selected cell in yellow, and its row, column and box in light blue.
-  - `ControlPanel` holds the difficulty picker and the New Game, Quick Game, Undo, Redo, Hint, Save and Resume buttons, plus a status line.
+  - `ControlPanel` holds the difficulty picker and the New Game, Quick Game, Undo, Redo, Hint, Save and Resume buttons, plus a status line. It has no workflow logic: each button calls the controller, and it implements `GameView` so the controller can show dialogs and messages.
   - `InputHandler` turns key codes and clicks into Game State calls. Its `handleKeyCode(int)` method needs no window, so it can be tested directly.
 - The app starts a quick game at launch, so there is a board to play straight away.
 - UI toolkit: Swing.
 - **Patterns:** Observer (`BoardView` and `ControlPanel` are observers).
+
+### GameController
+- Holds the game's workflows, which used to live inside `ControlPanel`:
+  - **New game / quick game:** ask before discarding unfinished progress (requirement 7), mark the view busy, run the facade's slow half through a `TaskRunner`, then the fast half, then report the result or the error.
+  - **Resume:** list the saves, let the player pick one, confirm, then load it the same way.
+  - **Save:** save through the facade and show the id, or show the error.
+  - **Hint, undo, redo:** call Game State and explain the hint in the status line.
+  - Ignores every request while a game is loading, so two puzzles are never generated at once.
+- Talks to the screen only through the `GameView` interface, and runs background work only through the `TaskRunner` interface (`BackgroundTask::run` in the app). Tests pass a scripted view and a runner that does everything at once, so every workflow is tested without Swing.
 
 ### GameFacade
 - The single entry point for starting or resuming a game. Each way to start is split in two:
   - **Slow half**, run on a background thread: `createNewPuzzle(difficulty)`, `createQuickPuzzle(difficulty)`, and `loadSave(id)`. None of these touch Game State.
   - **Fast half**, run on Swing's UI thread: `startGame(puzzle)` and `resumeGame(savedGame)`, which load Game State.
 - Coordinates the puzzle creators, Storage, and Game State, so the Front-end doesn't need to know how a puzzle is made or loaded.
+- **Saves** the current game (`saveGame()`): it reads the puzzle, the user's entries and the hints from Game State and writes them through Storage.
 - Also lists the saves (`listSaves()`, newest first) for the Resume dialog.
 - After a new game is generated, it adds the full board to `data/grids/generated.json`. If that write fails, the game still starts and the error is only logged.
 - **Patterns:** Facade.
@@ -99,7 +113,7 @@ High-level architecture for the Sudoku application. The requirements and use cas
   - whether there is unfinished progress
 - Runs every move as a Command and keeps the undo/redo history.
 - Notifies observers when the board, the selection, or the game status changes.
-- Connects directly to Storage to save games (`GameState.save()`). The Puzzle Engine plays no part in saving or loading.
+- Has **no dependency on Storage**. It exposes what a save needs (`getPuzzle()`, `getUserEntries()`, `getHints()`) and can be restored from it (`restore(...)`). `GameFacade` does the saving and loading.
 - Calls the Puzzle Engine whenever a Sudoku rule has to be applied: finding conflicts and checking whether the board is solved.
 - **Patterns:** Command (moves), Memento (snapshots for undo), Observer (as the subject).
 
@@ -136,6 +150,16 @@ JSON files in the repository. They hold two things:
    - grids that ship with the repository. One complete game is pre-built, and it is the prototype for quick games.
 2. **Saved games.** Each save records the original puzzle and the user's entries (requirement 8), and is named by the date and time it was saved.
 
+Three classes split the work:
+
+| Class | Responsibility |
+|---|---|
+| `GameStorage` | Files only: folder layout, file names and save ids, listing saves, reading and writing text |
+| `GameJsonConverter` | JSON ⇄ objects (Gson). Checks only the form: valid JSON, fields present, 9×9 grids of 0–9, a known difficulty, a readable date |
+| `GameDataValidator` | Whether the content makes sense as Sudoku: grids are full and valid; a save's entries are 0–9 and not on givens; hints aren't on givens or entries, appear once, and match the solution |
+
+Data is validated before every write and after every read, so a hand-edited or damaged save is reported as a `StorageException` when it is loaded, instead of failing later inside the game.
+
 **File layout:**
 
 | File | Contents |
@@ -166,8 +190,8 @@ These values follow what is typical for standard 9×9 puzzles. Most have 55% to 
 ## Main flows
 
 - **New game:**
-  1. If there is unfinished progress, the Front-end asks the user to confirm.
-  2. The Front-end disables the game controls, shows "Generating…", and starts a background worker.
+  1. The New Game button calls `GameController.newGame(difficulty)`. If there is unfinished progress, the controller asks the user to confirm through the view.
+  2. The controller marks the view busy (controls and board input disabled, "Generating…" shown) and starts a background worker.
   3. **On the background thread:** `GameFacade.createNewPuzzle(difficulty)` runs. `ScratchPuzzleCreator` gets a full, valid board from `BoardGenerator`, and the shared `PuzzleCreator` steps remove values while keeping exactly one solution. The result is the playable puzzle.
   4. **Back on the UI thread:** `GameFacade.startGame(puzzle)` loads the puzzle into Game State and takes a starting snapshot.
   5. Observers are notified with `gameLoaded`, and the controls are re-enabled.
@@ -181,7 +205,7 @@ These values follow what is typical for standard 9×9 puzzles. Most have 55% to 
   5. Observers are notified with `boardChanged`, and with `gameSolved` if the board is now solved.
 - **Undo:** Game State restores the snapshot from before the last command, then puts every hinted cell back, locked. It moves that command to the redo stack and notifies `boardChanged`.
 - **Redo:** Game State runs the command again, moves it back to the undo stack, and notifies `boardChanged`. Any new move clears the redo stack.
-- **Save:** Game State writes the original puzzle, the user's entries, and the hinted cells to Storage, stamped with the date and time. Hinted cells are stored separately from the original puzzle.
+- **Save:** `GameController.save()` calls `GameFacade.saveGame()`, which reads the original puzzle, the user's entries, and the hinted cells from Game State and has Storage write them, stamped with the date and time. Hinted cells are stored separately from the original puzzle.
 - **Hint:**
   1. The player selects an empty cell and presses Hint. If the cell isn't empty, no hint is given.
   2. The Puzzle Engine tries the row, column, and box **hint strategies** in order, and accepts the first answer that matches the unique solution. If none does, it falls back to the solution's value (source `"solution"`).
@@ -194,7 +218,9 @@ These values follow what is typical for standard 9×9 puzzles. Most have 55% to 
 |---|---|
 | Java for all components | Decided |
 | JSON files in the repo for storage (no MySQL) | Decided |
-| A Game State layer that connects directly to Storage | Decided |
+| Game State has no dependency on Storage; GameFacade saves and resumes games | Decided (refactoring; replaced "Game State connects directly to Storage") |
+| Game workflows live in a GameController, separate from the Swing panel | Decided (refactoring) |
+| Storage is split into file handling, JSON conversion, and validation | Decided (refactoring) |
 | All puzzle logic stays in the Puzzle Engine | Decided |
 | Puzzles are made by erasing cells from completed grids | Decided |
 | Completed grids are both generated and pre-built, with one pre-built game | Decided |

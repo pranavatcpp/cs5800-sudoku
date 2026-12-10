@@ -5,10 +5,13 @@ import java.nio.file.Path;
 import javax.swing.JFrame;
 import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
+import sudoku.controller.GameController;
 import sudoku.facade.GameFacade;
+import sudoku.model.Difficulty;
 import sudoku.state.GameState;
 import sudoku.storage.GameStorage;
 import sudoku.storage.StorageException;
+import sudoku.ui.BackgroundTask;
 import sudoku.ui.BoardView;
 import sudoku.ui.ControlPanel;
 import sudoku.ui.InputHandler;
@@ -32,7 +35,7 @@ public final class SudokuApp {
     private static void createAndShow() {
         Path dataDir = Path.of(System.getProperty("sudoku.data", "data"));
         GameStorage storage = new GameStorage(dataDir);
-        GameState state = new GameState(storage);
+        GameState state = new GameState();
 
         GameFacade facade;
         try {
@@ -47,7 +50,8 @@ public final class SudokuApp {
 
         InputHandler input = new InputHandler(state);
         BoardView board = new BoardView(state, input);
-        ControlPanel controls = new ControlPanel(facade, state, input, board);
+        GameController controller = new GameController(facade, state, BackgroundTask::run);
+        ControlPanel controls = new ControlPanel(controller, state, input, board);
         state.addObserver(board);
         state.addObserver(controls);
 
@@ -62,6 +66,6 @@ public final class SudokuApp {
         frame.setVisible(true);
 
         // Open straight into a game: a quick Easy game is instant.
-        controls.onQuickGame();
+        controller.quickGame(Difficulty.EASY);
     }
 }

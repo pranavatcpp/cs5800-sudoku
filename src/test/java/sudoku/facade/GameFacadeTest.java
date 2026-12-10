@@ -51,7 +51,7 @@ class GameFacadeTest {
         Files.writeString(dataDir.resolve("grids/prototype.json"), json.append("]}"));
 
         storage = new GameStorage(dataDir);
-        state = new GameState(storage);
+        state = new GameState();
         facade = new GameFacade(state, storage,
                 new ScratchPuzzleCreator(new BoardGenerator(new Random(1)), new Solver(), new Random(1)),
                 new PrototypePuzzleCreator(storage.loadPrototypeGrid(), new Solver(), new Random(2)));
@@ -94,7 +94,7 @@ class GameFacadeTest {
     @Test
     void loadSaveDoesNotTouchGameState() {
         facade.startGame(facade.createQuickPuzzle(Difficulty.EASY));
-        String id = state.save(LocalDateTime.of(2026, 1, 1, 9, 0, 0));
+        String id = facade.saveGame(LocalDateTime.of(2026, 1, 1, 9, 0, 0));
         events.clear();
         state.load(facade.createQuickPuzzle(Difficulty.HARD)); // a different game is now loaded
         events.clear();
@@ -128,7 +128,7 @@ class GameFacadeTest {
         state.select(other[0], other[1]);
         state.enterDigit(TestBoards.SOLVED[other[0]][other[1]]);
         int[][] boardBefore = state.getBoard().toValues();
-        String id = state.save(LocalDateTime.of(2026, 1, 2, 9, 0, 0));
+        String id = facade.saveGame(LocalDateTime.of(2026, 1, 2, 9, 0, 0));
 
         facade.startGame(facade.createNewPuzzle(Difficulty.HARD)); // play something else
         events.clear();
@@ -143,9 +143,28 @@ class GameFacadeTest {
     @Test
     void listSavesShowsEverySaveNewestFirst() {
         facade.startGame(facade.createQuickPuzzle(Difficulty.EASY));
-        state.save(LocalDateTime.of(2026, 1, 1, 9, 0, 0));
-        state.save(LocalDateTime.of(2026, 1, 3, 9, 0, 0));
+        facade.saveGame(LocalDateTime.of(2026, 1, 1, 9, 0, 0));
+        facade.saveGame(LocalDateTime.of(2026, 1, 3, 9, 0, 0));
         assertEquals(List.of("2026-01-03_09-00-00", "2026-01-01_09-00-00"), facade.listSaves());
+    }
+
+    @Test
+    void saveGameWritesTheCurrentGameAndNeedsALoadedGame() {
+        assertThrows(IllegalStateException.class, () -> facade.saveGame());
+
+        facade.startGame(facade.createQuickPuzzle(Difficulty.EASY));
+        int[] empty = firstEmptyCell();
+        state.select(empty[0], empty[1]);
+        state.enterDigit(TestBoards.SOLVED[empty[0]][empty[1]]);
+        events.clear();
+
+        String id = facade.saveGame(LocalDateTime.of(2026, 1, 4, 9, 0, 0));
+        SavedGame saved = storage.loadGame(id);
+
+        assertEquals("2026-01-04_09-00-00", id);
+        assertArrayEquals(state.getUserEntries(), saved.getEntries());
+        assertArrayEquals(state.getPuzzle().getStart().toValues(), saved.getPuzzle().getStart().toValues());
+        assertTrue(events.isEmpty(), "saving doesn't change the game");
     }
 
     @Test
@@ -155,7 +174,7 @@ class GameFacadeTest {
 
     @Test
     void standardWiringLoadsThePrototypeFromStorage() {
-        GameFacade standard = GameFacade.create(new GameState(storage), storage);
+        GameFacade standard = GameFacade.create(new GameState(), storage);
         assertArrayEquals(TestBoards.SOLVED, standard.createQuickPuzzle(Difficulty.EASY).getSolution().toValues());
     }
 

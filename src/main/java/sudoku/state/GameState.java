@@ -1,6 +1,5 @@
 package sudoku.state;
 
-import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -13,8 +12,6 @@ import sudoku.model.Board;
 import sudoku.model.Cell;
 import sudoku.model.CellOrigin;
 import sudoku.model.Puzzle;
-import sudoku.storage.GameStorage;
-import sudoku.storage.SavedGame;
 
 /**
  * The current game: the puzzle, the board as the player has filled it, the
@@ -36,6 +33,11 @@ import sudoku.storage.SavedGame;
  *       and they are put back after every snapshot restore, so undo never removes one.</li>
  * </ul>
  *
+ * <p>Saving and loading files is not this class's job: it only exposes what a
+ * save needs ({@link #getPuzzle()}, {@link #getUserEntries()}, {@link #getHints()})
+ * and can be {@link #restore restored} from it. {@code GameFacade} does the
+ * saving, so Game State has no dependency on storage.
+ *
  * <p>Not thread-safe: use it from one thread only (the Swing UI thread in the app).
  */
 public final class GameState {
@@ -45,7 +47,6 @@ public final class GameState {
 
     private final SudokuChecker checker;
     private final HintProvider hintProvider;
-    private final GameStorage storage;
     private final CommandHistory history = new CommandHistory();
     private final List<GameObserver> observers = new ArrayList<>();
     private final List<Hint> hints = new ArrayList<>();
@@ -58,24 +59,17 @@ public final class GameState {
     private Set<Cell> conflicts = Set.of();
     private boolean solved;
 
-    /** A game state that can't save (no storage). Used in tests. */
+    /** A game state with the standard rule checker and hint strategies. */
     public GameState() {
-        this(new SudokuChecker(), new HintProvider(), null);
+        this(new SudokuChecker(), new HintProvider());
     }
 
-    /** A game state that saves through {@code storage}. */
-    public GameState(GameStorage storage) {
-        this(new SudokuChecker(), new HintProvider(), storage);
-    }
-
-    /** @param storage where {@link #save()} writes; may be null if saving isn't needed */
-    public GameState(SudokuChecker checker, HintProvider hintProvider, GameStorage storage) {
+    public GameState(SudokuChecker checker, HintProvider hintProvider) {
         if (checker == null || hintProvider == null) {
             throw new IllegalArgumentException("checker and hintProvider must not be null");
         }
         this.checker = checker;
         this.hintProvider = hintProvider;
-        this.storage = storage;
     }
 
     // ------------------------------------------------------------------
@@ -140,28 +134,6 @@ public final class GameState {
         this.selectedCol = NO_SELECTION;
         recompute();
         observers().forEach(o -> o.onGameLoaded(this));
-    }
-
-    /**
-     * Saves the current game straight to storage (requirement 8): the
-     * original puzzle, the player's entries and the hints, stamped with the
-     * current date and time. The Puzzle Engine plays no part in saving.
-     *
-     * @return the save's id
-     * @throws IllegalStateException if no game is loaded or there is no storage
-     * @throws sudoku.storage.StorageException if the file can't be written
-     */
-    public String save() {
-        return save(LocalDateTime.now());
-    }
-
-    /** {@link #save()} with an explicit time, so tests get predictable ids. */
-    public String save(LocalDateTime at) {
-        requireLoaded();
-        if (storage == null) {
-            throw new IllegalStateException("this game state has no storage to save to");
-        }
-        return storage.saveGame(new SavedGame(at, puzzle, getUserEntries(), hints));
     }
 
     // ------------------------------------------------------------------

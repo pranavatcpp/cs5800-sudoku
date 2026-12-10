@@ -3,19 +3,19 @@
 title 3. Gameplay: Command, Memento, Observer
 
 class InputHandler {
-  +handleKey(key)
-  +handleClick(row, col)
+  +handleKeyCode(keyCode: int)
+  +handleCellClick(row, col)
 }
 
 class GameState <<Observer>> {
   -hints: List<Hint>
   +enterDigit(digit: int)
   +clearCell()
-  +undo()
-  +redo()
+  +undo(): boolean
+  +redo(): boolean
   +applyHint(): Optional<Hint>
-  +createMemento(): GameMemento
-  +restoreMemento(m: GameMemento)
+  ~createMemento(): GameMemento
+  ~restoreMemento(m: GameMemento)
   +addObserver(o: GameObserver)
 }
 
@@ -36,9 +36,9 @@ class ClearCellCommand <<Command>> {
 class CommandHistory <<Memento>> {
   -undoStack: Deque<HistoryEntry>
   -redoStack: Deque<HistoryEntry>
-  +run(c: Command)
-  +undo()
-  +redo()
+  ~run(c: Command, before: GameMemento)
+  ~undo(): Optional<HistoryEntry>
+  ~redo(): Optional<HistoryEntry>
   +clearRedo()
 }
 

@@ -24,6 +24,7 @@ The application:
 | [CLAUDE.md](CLAUDE.md) | Project context, requirements, and use cases |
 | [architecture.md](architecture.md) | Components, data flow, storage, difficulty levels, and the decision log |
 | [design-patterns.md](design-patterns.md) | The design patterns used, where each one sits, and why it fits |
+| [refactoring.md](refactoring.md) | The refactoring pass: three refactorings, each with before, after, and the benefit |
 | [build-plan.md](build-plan.md) | The step-by-step build plan, plus the required test cases and the acceptance test list |
 | [uml/](uml/) | UML diagrams: four focused diagrams (overview, puzzle creation, gameplay, hints and traversal) and the full class diagram, as PlantUML sources with PNG and SVG renders |
 | [prompts.md](prompts.md) | Prompts and AI-assisted instructions used during development |
@@ -35,7 +36,7 @@ The assignment requires at least seven design patterns. This project uses eight:
 | Category | Pattern | Use | Main classes |
 |---|---|---|---|
 | Creational | Prototype | A quick game copies a pre-built grid | `Prototype`, `Board.copy()`, `PrototypePuzzleCreator` |
-| Structural | Facade | One entry point to start a new game, start a quick game, or resume a saved game | `GameFacade` |
+| Structural | Facade | One entry point to start a new game, start a quick game, save, or resume a saved game | `GameFacade` |
 | Behavioral | Template Method | The fixed sequence of steps for creating a puzzle, shared by new games and quick games | `PuzzleCreator`, `ScratchPuzzleCreator`, `PrototypePuzzleCreator` |
 | Behavioral | Observer | The game state notifies the user interface when something changes | `GameObserver`, `GameState`, `BoardView`, `ControlPanel` |
 | Behavioral | Memento | Snapshots of the game state, used for undo | `GameMemento`, `GameState`, `CommandHistory` |
@@ -55,23 +56,88 @@ The assignment requires at least seven design patterns. This project uses eight:
 
 ## Setup
 
-### Requirements
+These steps take a fresh computer to a running game. They work on macOS, Linux, and Windows.
 
-- **JDK 21 or newer.** Check with `java -version`.
-- Nothing else. You don't need to install Maven: the first time you run `./mvnw`, it downloads the right Maven version and the project's libraries. This step needs an internet connection.
+### 1. Install Java 21 or newer
 
-### Build and run
+You need a **JDK** (Java Development Kit) version 21 or newer. Nothing else is required: Maven doesn't need to be installed, because the project includes the Maven Wrapper.
 
-From the project folder:
+Check what you have:
 
 ```bash
-./mvnw compile exec:java # build and open the game
-./mvnw test             # run all unit and acceptance tests
+java -version
 ```
 
-On Windows, use `mvnw.cmd` in place of `./mvnw`.
+If that prints version 21 or higher, go to step 2. Otherwise, install a JDK:
 
-The game reads and writes its files in `data/` by default. To use a different folder, run `./mvnw compile exec:java -Dsudoku.data=/path/to/folder`. That folder needs a `grids/prototype.json` file.
+| System | Command |
+|---|---|
+| macOS (Homebrew) | `brew install openjdk@21` |
+| Windows | `winget install EclipseAdoptium.Temurin.21.JDK` |
+| Ubuntu / Debian | `sudo apt install openjdk-21-jdk` |
+| Any system | Download a JDK from [adoptium.net](https://adoptium.net/) |
+
+Open a new terminal afterwards and run `java -version` again. The Maven Wrapper finds Java through `JAVA_HOME`, or through `java` on your `PATH`.
+
+### 2. Get the code
+
+```bash
+git clone https://github.com/pranavatcpp/cs5800-sudoku.git
+cd cs5800-sudoku
+```
+
+Run every command below from this folder. The game reads its puzzle files from `data/`, relative to the folder you run it from.
+
+### 3. Run the game
+
+**macOS / Linux:**
+
+```bash
+./mvnw compile exec:java
+```
+
+**Windows (Command Prompt or PowerShell):**
+
+```bat
+.\mvnw.cmd compile exec:java
+```
+
+- The first run downloads Maven and the project's libraries into `~/.m2`, so it needs an internet connection and takes a minute or two. Later runs start in a few seconds.
+- The Sudoku window opens with a quick Easy game already loaded. See [How to play](#how-to-play).
+- Close the window to stop the game.
+
+### 4. Run the tests
+
+```bash
+./mvnw test          # Windows: .\mvnw.cmd test
+```
+
+The run should end with `Tests run: 234, Failures: 0, Errors: 0` and `BUILD SUCCESS`. See [Tests](#tests) for what they cover.
+
+### Optional: open in an IDE
+
+- **IntelliJ IDEA:** File → Open, then choose the project folder. IntelliJ detects `pom.xml`. Run `sudoku.SudokuApp`. The working directory must be the project folder, which is the default.
+- **VS Code:** install the *Extension Pack for Java*, open the folder, and run `SudokuApp.java`.
+
+### Optional: use a different data folder
+
+By default, saves go to `data/saves/`. To keep them somewhere else:
+
+```bash
+./mvnw compile exec:java -Dsudoku.data=/path/to/folder
+```
+
+That folder needs a `grids/prototype.json`. You can copy it from `data/grids/`.
+
+### Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| `permission denied: ./mvnw` | Run `chmod +x mvnw`, then try again |
+| `release version 21 not supported`, or `JAVA_HOME is not defined correctly` | Your JDK is older than 21, or `JAVA_HOME` points to an old one. Install JDK 21+ (step 1) and set `JAVA_HOME` to it |
+| A dialog says it "could not load the quick-game board" | You ran the game from another folder. `cd` into the project folder and run it again |
+| No window appears on a remote server or in a container | Swing needs a desktop display. Run the game on a computer with a screen. The tests (`./mvnw test`) don't need one |
+| The first run fails while downloading | Check your internet connection or proxy, then run the command again |
 
 ### How to play
 
@@ -106,14 +172,15 @@ Difficulty is the number of empty cells: Easy has 45, Medium 52, and Hard 59.
 ```
 src/main/java/sudoku/
   SudokuApp.java        entry point
-  ui/                   Swing front-end
+  ui/                   Swing front-end (board, buttons and dialogs, keyboard input)
+  controller/           GameController: the game workflows (new, quick, resume, save, hint)
   facade/               GameFacade
   state/                game state, commands, mementos, observer interface
   engine/               rule checker, solver, board generator
     creation/           puzzle creators (template method)
     hint/               hint strategies
   model/                board, cells, iterators, puzzle, difficulty
-  storage/              JSON storage
+  storage/              file handling, JSON conversion, data validation
 src/test/java/sudoku/   unit tests, one folder for each package
   acceptance/           acceptance tests, one class per requirement or use case
 data/grids/             prototype.json (the pre-built board), generated.json (boards from new games)
@@ -122,9 +189,10 @@ data/saves/             saved games, one file per save (not committed to git)
 
 ### Tests
 
-`./mvnw test` runs 208 tests: unit tests for each package, and 49 acceptance tests in `src/test/java/sudoku/acceptance/`.
+`./mvnw test` runs 234 tests: unit tests for each package, and 51 acceptance tests in `src/test/java/sudoku/acceptance/`.
 
 - The acceptance tests play the game the way a player would: they click cells and press keys through the input handler, without opening a window.
+- The game workflows (confirm before discarding progress, save, resume, errors) are tested through the controller with a scripted view, also without a window.
 - Every test uses its own temporary folder, so running the tests never changes `data/`.
 
 ## Part 1 deliverables
@@ -134,10 +202,10 @@ data/saves/             saved games, one file per save (not committed to git)
 | Project context, requirements, and use cases | Done ([CLAUDE.md](CLAUDE.md)) |
 | Architecture | Done ([architecture.md](architecture.md)) |
 | Design patterns (at least 7, named and justified) | Done: 8 patterns, with code locations ([design-patterns.md](design-patterns.md)) |
-| UML diagrams | Done ([uml/](uml/)) |
+| UML diagrams | Done ([uml/](uml/)); PNG/SVG renders refreshed after the refactoring |
 | Prompts / AI-assisted instructions | In progress ([prompts.md](prompts.md)) |
 | Implementation | Done ([src/main/java/sudoku/](src/main/java/sudoku/)) |
-| Unit tests and acceptance tests | Done: 208 tests passing ([src/test/java/sudoku/](src/test/java/sudoku/)) |
-| Refactoring summary (before, after, and the benefit) | Not started |
+| Unit tests and acceptance tests | Done: 234 tests passing ([src/test/java/sudoku/](src/test/java/sudoku/)) |
+| Refactoring summary (before, after, and the benefit) | Done ([refactoring.md](refactoring.md)) |
 | Setup instructions | Done ([Setup](#setup)) |
 | Video summary (Part 1 segment, under 10 minutes) | Not started |

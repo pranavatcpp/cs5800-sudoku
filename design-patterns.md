@@ -9,7 +9,7 @@ Every pattern below is implemented. The [Where each pattern lives in the code](#
 | Category | Pattern | Purpose | Component |
 |---|---|---|---|
 | Creational | Prototype | Copy a pre-built grid for a quick game | Puzzle Engine |
-| Structural | Facade | One entry point for a new game, a quick game, or a resumed game | Between the Front-end and the rest of the app |
+| Structural | Facade | One entry point for a new game, a quick game, saving, or a resumed game | Between the controller and the rest of the app |
 | Behavioral | Template Method | Fixed steps for making a puzzle, shared by new and quick games | Puzzle Engine |
 | Behavioral | Observer | Tell the Front-end when the game changes | Game State → Front-end |
 | Behavioral | Memento | Snapshots of the game state, kept in the order they were taken | Game State |
@@ -27,6 +27,7 @@ All paths are under `src/main/java/sudoku/`.
 | | Concrete prototype (deep `copy()`) | `Board`, `Cell` | `model/Board.java`, `model/Cell.java` |
 | | Client that clones the stored board | `PrototypePuzzleCreator` | `engine/creation/PrototypePuzzleCreator.java` |
 | Facade | Facade | `GameFacade` | `facade/GameFacade.java` |
+| | Client | `GameController` | `controller/GameController.java` |
 | | Subsystems behind it | `PuzzleCreator`s, `GameStorage`, `GameState` | see their rows |
 | Template Method | Abstract class with the `final create(Difficulty)` method | `PuzzleCreator` | `engine/creation/PuzzleCreator.java` |
 | | Concrete classes (`obtainCompleteGrid()`) | `ScratchPuzzleCreator`, `PrototypePuzzleCreator` | `engine/creation/` |
@@ -68,7 +69,7 @@ All paths are under `src/main/java/sudoku/`.
 
 ### Facade: Starting and resuming games
 
-**Purpose:** give the Front-end one simple entry point for the three ways a game can start.
+**Purpose:** give the `GameController` one simple entry point for the three ways a game can start, and for saving.
 
 **How it applies:** `GameFacade` exposes each way to start a game in two halves. The slow half can run on a background thread, so generating a puzzle never freezes the window:
 
@@ -77,12 +78,13 @@ All paths are under `src/main/java/sudoku/`.
 | New game | `createNewPuzzle(difficulty)`, using `ScratchPuzzleCreator` | `startGame(puzzle)` loads it into Game State |
 | Quick game | `createQuickPuzzle(difficulty)`, using `PrototypePuzzleCreator` | `startGame(puzzle)` |
 | Resume | `loadSave(id)` reads the saved game from Storage | `resumeGame(savedGame)` restores it in Game State |
+| Save | — | `saveGame()` reads the puzzle, entries and hints from Game State and writes them through Storage |
 
 The slow half never touches Game State or Swing. Only the fast half loads Game State, so observers are always notified on the UI thread.
 
-Behind the facade are the puzzle creators, Storage, and Game State. The facade only handles *starting* a game. In-game actions (moves, undo, redo, save) go straight from the Front-end to Game State.
+Behind the facade are the puzzle creators, Storage, and Game State. The facade handles the game's *lifecycle*: starting, saving, and resuming. Because saving goes through the facade, Game State has no dependency on Storage. In-game actions (moves, undo, redo, hints) go to Game State: board input straight from `InputHandler`, buttons through the `GameController`.
 
-Before starting a new game or a quick game, the Front-end asks Game State whether there is unfinished progress. If there is, it asks the user to confirm before throwing that progress away (requirement 7).
+Before starting a new game or a quick game, the `GameController` asks Game State whether there is unfinished progress. If there is, it asks the user (through its `GameView`) to confirm before throwing that progress away (requirement 7).
 
 ---
 
@@ -217,18 +219,20 @@ The iterators live on the shared Board model rather than in the Puzzle Engine. T
 ```
 Front-end ◄── GameObserver notifications (Observer) ── Game State
    │
-   ├── GameFacade (Facade) ── create / load (background), start / resume (UI thread)
-   │      │
-   │      ├── PuzzleCreator (Template Method)
-   │      │      ├── ScratchPuzzleCreator ───── new game
-   │      │      └── PrototypePuzzleCreator ─── quick game (Prototype)
-   │      ├── Storage
-   │      └── Game State
+   ├── InputHandler ── keys and clicks ──► Game State
    │
-   └── Game State ── moves, undo, redo, save
-          ├── Command + CommandHistory
-          ├── GameMemento (Memento)
-          └── Storage (save)
+   └── GameController (workflows, talks back through GameView)
+          │
+          ├── GameFacade (Facade) ── create / load (background), start / resume / save (UI thread)
+          │      ├── PuzzleCreator (Template Method)
+          │      │      ├── ScratchPuzzleCreator ───── new game
+          │      │      └── PrototypePuzzleCreator ─── quick game (Prototype)
+          │      ├── Storage ── GameStorage (files), GameJsonConverter, GameDataValidator
+          │      └── Game State
+          │
+          └── Game State ── hint, undo, redo
+                 ├── Command + CommandHistory
+                 └── GameMemento (Memento)
 
 Puzzle Engine ── Checker, HintStrategy (Strategy)
 Board model ── Row / Column / Box iterators (Iterator), used everywhere

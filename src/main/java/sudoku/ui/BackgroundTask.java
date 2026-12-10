@@ -12,8 +12,10 @@ import javax.swing.SwingWorker;
  * thread, so the window never freezes. {@code onSuccess}, {@code onFailure} and
  * {@code always} run on the UI thread (the event dispatch thread), the only
  * thread allowed to touch Game State and Swing components.
+ *
+ * <p>{@code BackgroundTask::run} is the app's {@link sudoku.controller.TaskRunner}.
  */
-final class BackgroundTask {
+public final class BackgroundTask {
 
     private BackgroundTask() {
     }
@@ -24,7 +26,7 @@ final class BackgroundTask {
      * @param onFailure runs on the UI thread if {@code slow} or {@code onSuccess} throws
      * @param always    runs on the UI thread last, whatever happened (e.g. re-enable controls)
      */
-    static <T> SwingWorker<T, Void> run(Callable<T> slow, Consumer<T> onSuccess,
+    public static <T> SwingWorker<T, Void> run(Callable<T> slow, Consumer<T> onSuccess,
                                          Consumer<Throwable> onFailure, Runnable always) {
         SwingWorker<T, Void> worker = new SwingWorker<>() {
             @Override

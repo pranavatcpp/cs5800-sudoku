@@ -2,7 +2,11 @@
 !include style.iuml
 title 2. Puzzle creation: Facade, Template Method, Prototype
 
-class ControlPanel {
+class GameController {
+  +newGame(d: Difficulty)
+  +quickGame(d: Difficulty)
+  +resume()
+  +save()
   -runInBackground(slowHalf, fastHalf)
 }
 
@@ -14,6 +18,7 @@ class GameFacade <<Facade>> {
   .. fast half (Swing UI thread) ..
   +startGame(p: Puzzle)
   +resumeGame(s: SavedGame)
+  +saveGame(): String
   +listSaves(): List<String>
 }
 
@@ -64,10 +69,10 @@ enum Difficulty {
 class GameState
 class GameStorage
 
-ControlPanel --> GameFacade : slow half in a SwingWorker,\nfast half in done()
+GameController --> GameFacade : slow half in a SwingWorker,\nfast half in done()
 GameFacade --> PuzzleCreator : new game: Scratch\nquick game: Prototype
 GameFacade --> GameState : startGame / resumeGame
-GameFacade --> GameStorage : loadSave()
+GameFacade --> GameStorage : loadSave(), saveGame()
 
 PuzzleCreator <|-- ScratchPuzzleCreator
 PuzzleCreator <|-- PrototypePuzzleCreator
