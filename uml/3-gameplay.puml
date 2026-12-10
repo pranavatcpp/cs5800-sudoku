@@ -8,10 +8,12 @@ class InputHandler {
 }
 
 class GameState <<Observer>> {
+  -hints: List<Hint>
   +enterDigit(digit: int)
   +clearCell()
   +undo()
   +redo()
+  +applyHint(): Optional<Hint>
   +createMemento(): GameMemento
   +restoreMemento(m: GameMemento)
   +addObserver(o: GameObserver)
@@ -37,6 +39,7 @@ class CommandHistory <<Memento>> {
   +run(c: Command)
   +undo()
   +redo()
+  +clearRedo()
 }
 
 class HistoryEntry {
@@ -46,7 +49,7 @@ class HistoryEntry {
 
 class GameMemento <<Memento>> {
   -values: int[][]
-  -givens: boolean[][]
+  -origins: CellOrigin[][]
 }
 
 interface GameObserver <<Observer>> {
@@ -81,11 +84,25 @@ note right of CommandHistory
   <b>move</b>: snapshot, execute, push undo, clear redo
   <b>undo</b>: restore snapshot, move entry to redo
   <b>redo</b>: execute again, move entry back to undo
+  Commands on a locked cell (given or hint) are rejected.
+end note
+
+note left of GameState
+  <b>Hints are not commands.</b>
+  applyHint() writes the value directly and
+  locks the cell; it can't be undone.
+  It clears the redo stack, so redo can't
+  replay an old move onto the locked cell.
+  restoreMemento() restores the snapshot,
+  then puts every hint back, locked, so
+  undo never removes a hint.
 end note
 
 note bottom of BoardView
   <b>Observer</b>: GameState only knows the
   GameObserver interface, never the UI class.
+  Notifications always arrive on the
+  Swing UI thread.
 end note
 
 legend right

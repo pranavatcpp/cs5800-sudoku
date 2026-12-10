@@ -2,26 +2,43 @@
 !include style.iuml
 title 2. Puzzle creation: Facade, Template Method, Prototype
 
+class ControlPanel {
+  -runInBackground(slowHalf, fastHalf)
+}
+
 class GameFacade <<Facade>> {
-  +newGame(d: Difficulty)
-  +quickGame(d: Difficulty)
-  +resumeGame(saveId: String)
+  .. slow half (background thread) ..
+  +createNewPuzzle(d: Difficulty): Puzzle
+  +createQuickPuzzle(d: Difficulty): Puzzle
+  +loadSave(id: String): SavedGame
+  .. fast half (Swing UI thread) ..
+  +startGame(p: Puzzle)
+  +resumeGame(s: SavedGame)
+  +listSaves(): List<SavedGame>
 }
 
 abstract class PuzzleCreator <<Template Method>> {
   +create(d: Difficulty): Puzzle {final}
   #{abstract} obtainCompleteGrid(): Board
-  #eraseCells(full: Board, d: Difficulty): Board
-  #hasSingleSolution(b: Board): boolean
+  -removeValues(full: Board, d: Difficulty): Board
 }
 
 class ScratchPuzzleCreator <<Template Method>> {
+  -generator: BoardGenerator
   #obtainCompleteGrid(): Board
 }
 
 class PrototypePuzzleCreator <<Prototype>> {
   -prototype: Board
   #obtainCompleteGrid(): Board
+}
+
+class BoardGenerator {
+  +generate(): Board
+}
+
+class Solver {
+  +countSolutions(b: Board, limit: int): int
 }
 
 interface "Prototype<T>" as PrototypeIF <<Prototype>> {
@@ -47,12 +64,15 @@ enum Difficulty {
 class GameState
 class GameStorage
 
+ControlPanel --> GameFacade : slow half in a SwingWorker,\nfast half in done()
 GameFacade --> PuzzleCreator : new game: Scratch\nquick game: Prototype
-GameFacade --> GameState : load(puzzle)
-GameFacade --> GameStorage : resume: loadGame()
+GameFacade --> GameState : startGame / resumeGame
+GameFacade --> GameStorage : loadSave()
 
 PuzzleCreator <|-- ScratchPuzzleCreator
 PuzzleCreator <|-- PrototypePuzzleCreator
+PuzzleCreator --> Solver : exactly one\nsolution?
+ScratchPuzzleCreator --> BoardGenerator : full, valid board
 PrototypePuzzleCreator --> Board : holds prototype
 PrototypeIF <|.. Board
 
@@ -62,26 +82,32 @@ Puzzle --> Difficulty
 note right of PuzzleCreator
   <b>Template Method</b>: create() always runs
   1. obtainCompleteGrid()  <i>(the only step that differs)</i>
-  2. eraseCells(difficulty)
-  3. hasSingleSolution()
-  4. new Puzzle(...)
+  2. removeValues(full, difficulty):
+     remove one value at a time; put it back if
+     Solver finds more than one solution
+  3. return new Puzzle(full, start, difficulty)
 end note
 
-note bottom of ScratchPuzzleCreator
-  Generates a brand-new
-  complete grid (new game).
+note bottom of BoardGenerator
+  <b>Only</b> creates a fully filled,
+  valid board. Knows nothing about
+  removing values or difficulty.
 end note
 
 note bottom of PrototypePuzzleCreator
   <b>Prototype</b>: returns prototype.copy(),
   a deep copy, so the stored
-  grid never changes (quick game).
+  board never changes (quick game).
 end note
 
 note left of GameFacade
   <b>Facade</b>: one simple entry point.
   The UI never sees the creators
   or the storage directly.
+  The slow half never touches
+  GameState or Swing, so it can run
+  off the UI thread without freezing
+  the window.
 end note
 
 legend right

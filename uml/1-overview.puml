@@ -5,8 +5,9 @@ title 1. Overview: main components and how they connect
 left to right direction
 hide members
 
-package "Front-end" {
+package "Front-end (Swing)" {
   class "UI\n(BoardView, ControlPanel,\nInputHandler)" as UI
+  class "SwingWorker\n(background thread)" as Worker
 }
 
 package "Facade" {
@@ -19,6 +20,7 @@ package "Game State" {
 
 package "Puzzle Engine" {
   abstract class PuzzleCreator <<Template Method>>
+  class BoardGenerator
   class SudokuChecker
   class HintProvider <<Strategy>>
 }
@@ -31,30 +33,36 @@ package "Storage (JSON)" {
   class GameStorage
 }
 
-UI --> GameFacade : 1. new / quick / resume game
+UI --> Worker : 1a. new / quick / resume:\nstart background work
+Worker --> GameFacade : 1b. slow half:\ncreate puzzle / load save
+UI --> GameFacade : 1c. fast half on UI thread:\nstart / resume game
 UI --> GameState : 2. moves, undo, redo,\nsave, hint
-GameState ..> UI : 3. notifies changes\n(Observer)
+GameState ..> UI : 3. notifies changes\n(Observer, UI thread)
 
 GameFacade --> PuzzleCreator : makes puzzle
 GameFacade --> GameState : loads game
 GameFacade --> GameStorage : reads saves
 
 GameState --> SudokuChecker : conflicts? solved?
-GameState --> HintProvider : find hint
+GameState --> HintProvider : hint for\nselected cell
 GameState --> GameStorage : save game
 GameState --> Board : current board
 
-PuzzleCreator --> Board : builds
-PuzzleCreator --> GameStorage : grids
+PuzzleCreator --> BoardGenerator : full board\n(new game)
+PuzzleCreator --> GameStorage : stored board\n(quick game)
+PuzzleCreator --> Board : removes values
 
 legend right
   <b>How to read this diagram</b>
   |= Arrow |= Meaning |
   | A <U+2500><U+2500>> B | A calls or uses B |
   | A <U+2504><U+2504>> B | A sends notifications to B,\nwithout depending on B's class |
-  Numbers 1–3 show the main flow:
-  the UI starts a game, sends player actions,
-  then redraws when it is notified.
+  Numbers show the main flow:
+  1. The UI starts a game. The slow work (making a
+     puzzle, reading a save) runs on a background
+     worker, then the result is loaded on the UI thread.
+  2. The UI sends player actions to GameState.
+  3. GameState notifies the UI, which redraws.
   Colours mark a design pattern; see the other diagrams.
 endlegend
 

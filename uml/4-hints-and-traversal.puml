@@ -3,17 +3,16 @@
 title 4. Hints and board traversal: Strategy, Iterator
 
 class GameState {
-  +requestHint(): Optional<Hint>
+  +applyHint(): Optional<Hint>
 }
 
 class HintProvider <<Strategy>> {
-  -strategy: HintStrategy
-  +setStrategy(s: HintStrategy)
-  +getHint(b: Board): Optional<Hint>
+  -strategies: List<HintStrategy>
+  +getHint(b: Board, solution: Board,\n  row: int, col: int): Optional<Hint>
 }
 
 interface HintStrategy <<Strategy>> {
-  +findHint(b: Board): Optional<Hint>
+  +findValue(b: Board, row: int, col: int): OptionalInt
 }
 
 class RowHintStrategy <<Strategy>>
@@ -22,6 +21,7 @@ class BoxHintStrategy <<Strategy>>
 
 class Hint {
   -row, col, value: int
+  -source: String
 }
 
 class SudokuChecker {
@@ -35,6 +35,18 @@ class Board {
   +box(i): Iterable<Cell>
 }
 
+class Cell {
+  -value: int
+  -origin: CellOrigin
+  +isLocked(): boolean
+}
+
+enum CellOrigin {
+  GIVEN
+  HINT
+  USER
+}
+
 interface "Iterator<Cell>" as JIterator <<Iterator>> {
   +hasNext(): boolean
   +next(): Cell
@@ -44,18 +56,20 @@ class RowIterator <<Iterator>>
 class ColumnIterator <<Iterator>>
 class BoxIterator <<Iterator>>
 
-GameState --> HintProvider
-HintProvider o--> HintStrategy : current strategy
+GameState --> HintProvider : selected cell
+HintProvider o--> "3, in order" HintStrategy
 HintStrategy <|.. RowHintStrategy
 HintStrategy <|.. ColumnHintStrategy
 HintStrategy <|.. BoxHintStrategy
-HintStrategy ..> Hint : returns
+HintProvider ..> Hint : creates
 
 RowHintStrategy ..> Board : row(i)
 ColumnHintStrategy ..> Board : column(i)
 BoxHintStrategy ..> Board : box(i)
 SudokuChecker ..> Board : rows, columns, boxes
 
+Board *--> "81" Cell
+Cell --> CellOrigin
 Board ..> RowIterator : creates
 Board ..> ColumnIterator : creates
 Board ..> BoxIterator : creates
@@ -64,10 +78,18 @@ JIterator <|.. ColumnIterator
 JIterator <|.. BoxIterator
 
 note right of HintProvider
-  <b>Strategy</b>: the hint algorithm can be
-  swapped without changing the caller.
-  <i>Open: what a hint does, who picks the</i>
-  <i>strategy, whether a hint can be undone.</i>
+  <b>Strategy</b>: getHint() on the selected cell
+  1. no hint unless the cell is empty
+  2. try row, then column, then box: each returns
+     a digit only if exactly one is missing from its unit
+  3. accept the first digit that matches the solution
+  4. otherwise use the solution's value <i>(proposed)</i>
+  GameState then writes it and locks the cell (HINT).
+end note
+
+note bottom of Cell
+  isLocked() is true for GIVEN and HINT.
+  Locked cells can't be edited.
 end note
 
 note bottom of Board
@@ -80,6 +102,7 @@ legend right
   <b>How to read this diagram</b>
   |= Arrow |= Meaning |
   | A <U+2504><U+2504><U+25B7> B | A <b>implements</b> interface B |
+  | A <U+25C6><U+2500><U+2500>> B | A <b>owns</b> B (B lives and dies with A) |
   | A <U+25C7><U+2500><U+2500>> B | A <b>holds</b> B, and B can be swapped |
   | A <U+2500><U+2500>> B | A keeps a reference to and calls B |
   | A <U+2504><U+2504>> B | A creates or uses B temporarily |

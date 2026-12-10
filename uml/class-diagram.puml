@@ -62,6 +62,7 @@ package "Front-end" {
     +onRedo(): void
     +onHint(): void
     -confirmDiscard(): boolean
+    -runInBackground(slowHalf, fastHalf): void
   }
 }
 
@@ -72,9 +73,13 @@ package "Facade" {
     -scratchCreator: PuzzleCreator
     -prototypeCreator: PuzzleCreator
     -storage: GameStorage
-    +newGame(d: Difficulty): void
-    +quickGame(d: Difficulty): void
-    +resumeGame(saveId: String): void
+    .. slow half (background thread) ..
+    +createNewPuzzle(d: Difficulty): Puzzle
+    +createQuickPuzzle(d: Difficulty): Puzzle
+    +loadSave(id: String): SavedGame
+    .. fast half (Swing UI thread) ..
+    +startGame(p: Puzzle): void
+    +resumeGame(s: SavedGame): void
     +listSaves(): List<SavedGame>
   }
 }
@@ -91,7 +96,8 @@ package "Game State" {
     -observers: List<GameObserver>
     -history: CommandHistory
     -checker: SudokuChecker
-    -hints: HintProvider
+    -hintProvider: HintProvider
+    -hints: List<Hint>
     -storage: GameStorage
     .. game lifecycle ..
     +load(p: Puzzle): void
@@ -105,7 +111,7 @@ package "Game State" {
     +clearCell(): void
     +undo(): void
     +redo(): void
-    +requestHint(): Optional<Hint>
+    +applyHint(): Optional<Hint>
     .. Memento (originator) ..
     +createMemento(): GameMemento
     +restoreMemento(m: GameMemento): void
@@ -148,6 +154,7 @@ package "Game State" {
     +run(c: Command, s: GameState): void
     +undo(s: GameState): boolean
     +redo(s: GameState): boolean
+    +clearRedo(): void
     +clear(): void
   }
 
@@ -158,9 +165,9 @@ package "Game State" {
 
   class GameMemento <<Memento>> {
     -values: int[][] {readOnly}
-    -givens: boolean[][] {readOnly}
+    -origins: CellOrigin[][] {readOnly}
     ~getValues(): int[][]
-    ~getGivens(): boolean[][]
+    ~getOrigins(): CellOrigin[][]
   }
 }
 
@@ -170,14 +177,18 @@ package "Puzzle Engine" {
     #solver: Solver
     +create(d: Difficulty): Puzzle {final}
     #{abstract} obtainCompleteGrid(): Board
-    #eraseCells(full: Board, d: Difficulty): Board
-    #hasSingleSolution(b: Board): boolean
+    -removeValues(full: Board, d: Difficulty): Board
   }
 
   class ScratchPuzzleCreator <<Template Method>> {
+    -generator: BoardGenerator
     -storage: GameStorage
     #obtainCompleteGrid(): Board
-    -fillGrid(b: Board): boolean
+  }
+
+  class BoardGenerator {
+    -rng: Random
+    +generate(): Board
   }
 
   class PrototypePuzzleCreator <<Prototype>> {
@@ -195,29 +206,29 @@ package "Puzzle Engine" {
   }
 
   class HintProvider <<Strategy>> {
-    -strategy: HintStrategy
-    +setStrategy(s: HintStrategy): void
-    +getHint(b: Board, solution: Board): Optional<Hint>
+    -strategies: List<HintStrategy>
+    +getHint(b: Board, solution: Board, row: int, col: int): Optional<Hint>
   }
 
   interface HintStrategy <<Strategy>> {
-    +findHint(b: Board, solution: Board): Optional<Hint>
+    +findValue(b: Board, row: int, col: int): OptionalInt
   }
 
   class RowHintStrategy <<Strategy>> {
-    +findHint(b: Board, solution: Board): Optional<Hint>
+    +findValue(b: Board, row: int, col: int): OptionalInt
   }
   class ColumnHintStrategy <<Strategy>> {
-    +findHint(b: Board, solution: Board): Optional<Hint>
+    +findValue(b: Board, row: int, col: int): OptionalInt
   }
   class BoxHintStrategy <<Strategy>> {
-    +findHint(b: Board, solution: Board): Optional<Hint>
+    +findValue(b: Board, row: int, col: int): OptionalInt
   }
 
   class Hint {
     -row: int
     -col: int
     -value: int
+    -source: String
   }
 }
 
@@ -241,12 +252,19 @@ package "Board Model" {
     -row: int
     -col: int
     -value: int
-    -given: boolean
+    -origin: CellOrigin
     +getValue(): int
     +setValue(v: int): void
-    +isGiven(): boolean
+    +getOrigin(): CellOrigin
+    +isLocked(): boolean
     +isEmpty(): boolean
     +copy(): Cell
+  }
+
+  enum CellOrigin {
+    GIVEN
+    HINT
+    USER
   }
 
   class Puzzle {
@@ -304,6 +322,7 @@ package "Storage (JSON)" {
     -savedAt: LocalDateTime
     -puzzle: Puzzle
     -entries: int[][]
+    -hints: List<Hint>
     +getId(): String
   }
 }
@@ -315,14 +334,14 @@ package "Storage (JSON)" {
 ' Front-end
 SudokuApp ..> GameFacade : <<create>>
 SudokuApp ..> BoardView : <<create>>
-ControlPanel --> GameFacade : start / resume
+ControlPanel --> GameFacade : slow half in a SwingWorker,\nfast half on UI thread
 ControlPanel --> GameState : save, undo, redo,\nhint, unfinished?
 InputHandler --> GameState : select, digit, clear
 
 ' Facade
 GameFacade --> "2" PuzzleCreator
 GameFacade --> GameStorage
-GameFacade --> GameState : load / restore
+GameFacade --> GameState : startGame / resumeGame
 
 ' Observer
 GameObserver <|.. BoardView
@@ -349,21 +368,24 @@ GameState --> GameStorage : save
 ' Template Method + Prototype
 PuzzleCreator <|-- ScratchPuzzleCreator
 PuzzleCreator <|-- PrototypePuzzleCreator
-PuzzleCreator --> Solver
+PuzzleCreator --> Solver : exactly one solution?
 PuzzleCreator ..> Puzzle : <<create>>
+ScratchPuzzleCreator --> BoardGenerator : full, valid board
 ScratchPuzzleCreator ..> GameStorage : stores new grid
 PrototypePuzzleCreator --> "1" Board : prototype
 PrototypeIF <|.. Board
 
 ' Strategy
-HintProvider o--> "1" HintStrategy
+HintProvider o--> "3, in order" HintStrategy
 HintStrategy <|.. RowHintStrategy
 HintStrategy <|.. ColumnHintStrategy
 HintStrategy <|.. BoxHintStrategy
-HintStrategy ..> Hint : <<create>>
+HintProvider ..> Hint : <<create>>
+GameState *--> "*" Hint : locked hints
 
 ' Board model + Iterator
 Board *--> "81" Cell
+Cell --> CellOrigin
 Puzzle *--> "2" Board : solution, start
 Puzzle --> "1" Difficulty
 JIterator <|.. RowIterator
@@ -384,9 +406,14 @@ SavedGame --> "1" Puzzle
 note top of PuzzleCreator
   **Template Method**: create() is final and runs:
   1. obtainCompleteGrid()   <i>(abstract; differs per subclass)</i>
-  2. eraseCells(difficulty)
-  3. hasSingleSolution()    <i>(requirement 1)</i>
-  4. new Puzzle(...)
+  2. removeValues(difficulty): remove one value at a time,
+     put it back if Solver finds more than one solution  <i>(requirement 1)</i>
+  3. return new Puzzle(...)
+end note
+
+note bottom of BoardGenerator
+  Only creates a fully filled, valid board.
+  Knows nothing about difficulty.
 end note
 
 note bottom of PrototypePuzzleCreator
@@ -401,11 +428,23 @@ note right of CommandHistory
   undo: restore snapshot, move entry to redo
   redo: execute again, move entry back to undo
   CommandHistory is the <i>caretaker</i>.
+  Commands on a locked cell (given or hint) are rejected.
 end note
 
 note bottom of HintProvider
-  **Open decision**: what a hint does, who picks
-  the strategy, and whether a hint is undoable.
+  **Hints** (selected empty cell only):
+  try row, then column, then box; accept the first
+  digit that matches the solution, otherwise use the
+  solution's value <i>(proposed)</i>. GameState writes it and
+  locks the cell. Hints are not commands: they can't be
+  undone, they clear redo, and restoreMemento() puts
+  them back after every undo.
+end note
+
+note right of GameFacade
+  Slow half never touches GameState or Swing,
+  so it runs on a background SwingWorker.
+  Fast half runs on the UI thread.
 end note
 
 ' =====================================================================

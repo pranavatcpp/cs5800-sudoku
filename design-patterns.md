@@ -25,9 +25,9 @@ Class names in this document are provisional. The internal design of the Puzzle 
 
 **Purpose:** start a game right away, without waiting for a full grid to be generated (use case 4).
 
-**How it applies:** the completed grid stored in Storage is the prototype. A quick game starts from a clone of it, then erases cells from the copy. The grid class provides its own `copy()` method, so cloning belongs to the object itself.
+**How it applies:** the completed board stored in Storage is the prototype. For a quick game, `PrototypePuzzleCreator` copies it, and the shared `PuzzleCreator` steps then remove values from the copy. The grid class provides its own `copy()` method, so cloning belongs to the object itself.
 
-**Implementation note:** the clone must be a **deep copy**. In Java, `int[][].clone()` copies only the outer array, so the copy shares its rows with the original. Erasing cells from that copy would also erase them from the stored grid.
+**Implementation note:** the clone must be a **deep copy**. In Java, `int[][].clone()` copies only the outer array, so the copy shares its rows with the original. Removing values from that copy would also remove them from the stored board.
 
 ---
 
@@ -37,15 +37,19 @@ Class names in this document are provisional. The internal design of the Puzzle 
 
 **Purpose:** give the Front-end one simple entry point for the three ways a game can start.
 
-**How it applies:** `GameFacade` exposes:
+**How it applies:** `GameFacade` exposes each way to start a game in two halves. The slow half can run on a background thread, so generating a puzzle never freezes the window:
 
-- `newGame(difficulty)`: makes a puzzle from scratch (`ScratchPuzzleCreator`) and loads it into Game State.
-- `quickGame(difficulty)`: makes a puzzle from the stored prototype (`PrototypePuzzleCreator`) and loads it into Game State.
-- `resumeGame(save)`: reads a saved game from Storage and restores it in Game State.
+| Start | Slow half (background thread) | Fast half (Swing's UI thread) |
+|---|---|---|
+| New game | `createNewPuzzle(difficulty)`, using `ScratchPuzzleCreator` | `startGame(puzzle)` loads it into Game State |
+| Quick game | `createQuickPuzzle(difficulty)`, using `PrototypePuzzleCreator` | `startGame(puzzle)` |
+| Resume | `loadSave(id)` reads the saved game from Storage | `resumeGame(savedGame)` restores it in Game State |
+
+The slow half never touches Game State or Swing. Only the fast half loads Game State, so observers are always notified on the UI thread.
 
 Behind the facade are the puzzle creators, Storage, and Game State. The facade only handles *starting* a game. In-game actions (moves, undo, redo, save) go straight from the Front-end to Game State.
 
-Before calling `newGame` or `quickGame`, the Front-end asks Game State whether there is unfinished progress. If there is, it asks the user to confirm before throwing that progress away (requirement 7).
+Before starting a new game or a quick game, the Front-end asks Game State whether there is unfinished progress. If there is, it asks the user to confirm before throwing that progress away (requirement 7).
 
 ---
 
@@ -53,27 +57,30 @@ Before calling `newGame` or `quickGame`, the Front-end asks Game State whether t
 
 ### Template Method: Making a puzzle
 
-**Purpose:** a new game and a quick game make a puzzle the same way, except for where the complete grid comes from. The shared steps are written once.
+**Purpose:** a new game and a quick game make a puzzle the same way. The only difference is where the full board comes from, so the shared steps are written once.
 
 **How it applies:** an abstract `PuzzleCreator` class defines the steps in a `final` method:
 
 ```java
 public final Puzzle create(Difficulty difficulty) {
-    Grid full = obtainCompleteGrid();            // the step that differs
-    Grid start = eraseCells(full, difficulty);   // shared
-    ensureSingleSolution(start);                 // shared (requirement 1)
-    return new Puzzle(full, start, difficulty);  // shared
+    Board full = obtainCompleteGrid();             // the step that differs
+    Board start = removeValues(full, difficulty);  // shared: keeps exactly one solution (requirement 1)
+    return new Puzzle(full, start, difficulty);    // shared: the playable puzzle
 }
 
-protected abstract Grid obtainCompleteGrid();
+protected abstract Board obtainCompleteGrid();
 ```
+
+`removeValues` works on a copy of the full board. It takes values out one at a time, and after each removal it checks that the puzzle still has exactly one solution. If it doesn't, the value is put back.
 
 Two subclasses each fill in the one step that differs:
 
 | Subclass | `obtainCompleteGrid()` | Used for |
 |---|---|---|
-| `ScratchPuzzleCreator` | Generates a new complete grid | New game |
-| `PrototypePuzzleCreator` | Clones the stored grid (Prototype) | Quick game |
+| `ScratchPuzzleCreator` | Gets a new board from `BoardGenerator` | New game |
+| `PrototypePuzzleCreator` | Copies the stored board (Prototype) | Quick game |
+
+`BoardGenerator` is a separate class. It **only** creates a fully filled, valid board. Removing values belongs to `PuzzleCreator`, so the generator knows nothing about puzzles or difficulty.
 
 Because of this:
 - both kinds of game check for a single solution, and the check can't be skipped
@@ -114,22 +121,33 @@ These two patterns work as a pair. There is **one** history, not two separate wa
 
 A full board is only 81 cells, so taking a snapshot after every move costs very little.
 
+**Hints and the history:** hints are locked and can't be undone, so they are kept out of the history:
+- Game State keeps its own list of hinted cells. After restoring any snapshot, it puts every hinted cell back, locked. This means undoing past the point where a hint was used never removes it.
+- Applying a hint clears the redo stack. Otherwise, redo could replay an older move onto the now-locked cell.
+- Commands that target a locked cell (a given or a hinted cell) are rejected.
+
 ### Strategy: Hints
 
-**Purpose:** choose which hint algorithm runs when the user asks for a hint.
+**Purpose:** work out the answer for the cell the player wants a hint on, using interchangeable algorithms.
 
-**How it applies:** a `HintStrategy` interface has one implementation per algorithm. For example:
+**What a hint does:**
+- It applies only to the **selected cell, and only if that cell is empty**.
+- It fills in the cell's value and **locks** it, so the cell behaves like an original clue.
+- Once applied, the cell can't be edited, and the hint can't be undone.
 
-- `RowHintStrategy`: looks through the rows to find a hint
-- `ColumnHintStrategy`: looks through the columns to find a hint
-- `BoxHintStrategy`: looks through the 3×3 boxes to find a hint
+**How it applies:** a `HintStrategy` interface has one implementation per unit. Each one works out the answer from the unit that contains the selected cell:
+
+- `RowHintStrategy`: the digits not yet in the cell's row
+- `ColumnHintStrategy`: the digits not yet in the cell's column
+- `BoxHintStrategy`: the digits not yet in the cell's 3×3 box
+
+A strategy gives an answer only when exactly one digit is left. `HintProvider` holds the strategies and tries them in order: row, then column, then box. The player only presses Hint.
+
+**Checked against the unique solution:** an answer from a strategy is accepted only if it matches the puzzle's solution. Wrong user entries elsewhere could otherwise lead a strategy to a wrong digit. If no strategy finds a matching answer, the hint falls back to the solution's value. This fallback is proposed, and will be confirmed when it is built.
 
 Hint strategies are puzzle logic, so they live in the Puzzle Engine. Each one uses the matching board iterator. New strategies can be added without changing the code that calls them.
 
-**Still open:**
-- what a hint actually does (for example, show a value or point at a cell)
-- who chooses the strategy: the user or the app
-- whether using a hint is a Command that can be undone
+**A hint is not a Command.** Game State writes the value directly and marks the cell as hinted. See how undo keeps hinted cells in [Command and Memento](#command-and-memento-moves-undo-and-redo).
 
 ### Iterator: Rows, columns, and boxes
 
@@ -158,7 +176,7 @@ The iterators live on the shared Board model rather than in the Puzzle Engine. T
 ```
 Front-end ◄── GameObserver notifications (Observer) ── Game State
    │
-   ├── GameFacade (Facade) ── newGame / quickGame / resumeGame
+   ├── GameFacade (Facade) ── create / load (background), start / resume (UI thread)
    │      │
    │      ├── PuzzleCreator (Template Method)
    │      │      ├── ScratchPuzzleCreator ───── new game
