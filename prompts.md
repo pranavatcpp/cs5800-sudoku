@@ -124,3 +124,14 @@ the generator only creates a fully filled valid sudoku board. the PuzzleCreator 
 update the uml with the changes
 
 ## prompt 15 
+
+add these specicf test cases 
+
+only one valid solution test after values are removed 
+hint doesnt arrive from multple strategies at the same time 
+the hints can not be undone 
+undo goes exactly to the previous snapshot 
+snapshot presereved after each user move 
+undo does not remove hints 
+incorrect values are still registered without alerting the user 
+the user can change values of numbers they put in themselves 

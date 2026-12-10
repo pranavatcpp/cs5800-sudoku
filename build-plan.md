@@ -130,12 +130,14 @@ Every step ends in a **checkpoint**. `./mvnw test` passes, the user reviews and 
     3. accepts the first answer that matches the solution
     4. otherwise falls back to the solution's value
 - **Unit tests:**
-  - For each difficulty, a created puzzle has the exact number of empty cells, and `countSolutions == 1`.
+  - **Only one valid solution after values are removed:** for each difficulty, and for both creators, `Solver.countSolutions(puzzle.start, 2) == 1` holds on the finished puzzle. The test checks the returned puzzle itself, not just the creator's internal checks.
+  - For each difficulty, a created puzzle has the exact number of empty cells.
   - Every value left in the puzzle matches the full board it came from.
   - `ScratchPuzzleCreator` uses `BoardGenerator`, checked with a fake generator that returns a fixed board.
   - The prototype's stored grid is unchanged after a quick-game creation.
   - Each strategy finds the answer when its unit has exactly one digit left, and returns nothing when more than one is left.
   - The strategies are tried in order: row, then column, then box.
+  - **A hint never comes from more than one strategy at once:** on a cell where the row, column, and box strategies could all answer, `getHint` returns exactly one `Hint`, with a single source (row). Spy strategies record their calls, and the test checks that column and box were never called once row succeeded.
   - A strategy answer that disagrees with the solution, because of a wrong user entry, is rejected.
   - The fallback uses the solution's value when no strategy finds a single digit.
   - Asking for a hint on a given, a hinted cell, or a filled cell returns no hint.
@@ -155,14 +157,21 @@ Every step ends in a **checkpoint**. `./mvnw test` passes, the user reviews and 
   - **Undo keeps hinted cells.** `GameState` keeps its own list of hinted cells, separate from the undo history. `restoreMemento` restores the snapshot, then puts every hinted cell back, locked. Undoing past the point where a hint was used never removes it.
   - After every change, Game State recomputes the conflicts and the solved flag, then notifies observers.
   - `hasUnfinishedProgress()` is true when the user has entered something or used a hint, and the puzzle isn't solved.
+  - **Wrong values are accepted without alerting the user.** Game State never compares an entry with the solution. Any digit 1–9 in an unlocked cell is stored. The only feedback is conflict highlighting when the digit breaks a row, column, or box rule (requirement 6). A digit that breaks no rule but differs from the solution shows nothing.
+  - **The user can change their own entries.** A `USER` cell can be overwritten with another digit or cleared, and each change is a normal undoable command.
 - **Unit tests:**
   - Neither a given cell nor a hinted cell can be changed.
   - Undo and redo work, including undoing the first move.
   - A new move clears redo, and so does applying a hint.
-  - After a hint, undoing every earlier move still leaves the hinted cell filled and locked.
   - A hint only ever applies to the selected empty cell.
   - Each event reaches the observers, checked with a test fake that implements `GameObserver`.
-  - A memento restores both the values and the givens.
+  - A memento restores both the values and the cell origins.
+  - **A hint can't be undone:** start a game, apply a hint with no other moves, and call `undo()`. The hinted cell is still filled and locked, and the undo stack is empty, because a hint never goes on it.
+  - **Undo doesn't remove hints:** make moves, apply a hint, make more moves, then undo every move. The hinted cell stays filled and locked the whole time.
+  - **Undo goes back exactly one snapshot:** after moves 1 to N, `undo()` makes the whole board equal to the snapshot taken before move N, checking every cell's value and origin and not just the cell that changed. Undoing again matches the snapshot before move N−1.
+  - **A snapshot is kept after every user move:** each `SetValueCommand` and `ClearCellCommand` adds exactly one history entry. Snapshots already stored don't change when later moves are made, because a memento keeps its own copy and isn't affected by changes to the board.
+  - **Wrong values are kept without an alert:** enter a digit that doesn't match the solution, once with no rule conflict and once with a conflict. In both cases the digit is stored. The observer receives only `boardChanged` (no error or alert event). The conflict case also lists the cell in the conflicts.
+  - **The user can change their own entries:** enter 5, overwrite it with 7, then clear it. Each step is applied and is a separate undoable move. A given or hinted cell refuses the same changes.
 - **Checkpoint:** state tests pass.
 
 ### Step 5: Storage (`sudoku.storage`)
@@ -243,9 +252,11 @@ There is one JUnit test class for each requirement and use case. The tests drive
 | `ConflictHighlightAcceptanceTest` | requirement 6 |
 | `NewGameConfirmationAcceptanceTest` | requirement 7, via `hasUnfinishedProgress` |
 | `SaveResumeAcceptanceTest` | requirement 8, use case 6 |
-| `HintAcceptanceTest` | use case 2: a hint fills the selected empty cell with the solution's value and locks it, and the cell stays locked through undo, redo, and save/resume |
+| `HintAcceptanceTest` | use case 2: a hint fills the selected empty cell with the solution's value and locks it, and comes from only one strategy. It can't be undone, and the cell stays locked through undo, redo, and save/resume |
+| `IncorrectEntryAcceptanceTest` | a wrong digit is stored without any alert; only rule conflicts are highlighted (requirement 6) |
+| `EditOwnEntriesAcceptanceTest` | the user can overwrite and clear digits they entered, but not givens or hints (requirement 4) |
 | `QuickGameAcceptanceTest` | use case 4 |
-| `UndoRedoAcceptanceTest` | use case 5 |
+| `UndoRedoAcceptanceTest` | use case 5: each undo goes back exactly one snapshot, and a snapshot is kept after every user move |
 
 - So that key mapping can be tested without a window, `InputHandler` keeps its logic in a plain method, `handleKeyCode(int)`.
 - **Checkpoint:** the full `./mvnw test` passes.
@@ -261,6 +272,21 @@ There is one JUnit test class for each requirement and use case. The tests drive
 - `README.md` changes, such as setup instructions and deliverable status, happen **only when the user asks.**
 
 The later assignment items, the refactoring pass with its before/after summary and the video, are not part of this plan.
+
+## Required test cases
+
+These test cases were asked for by name. Each one has a unit test in the step shown, and an acceptance test in step 8.
+
+| # | Test case | Unit test in | Acceptance test |
+|---|---|---|---|
+| 1 | Only one valid solution remains after values are removed | Step 3 | `GeneratePuzzleAcceptanceTest` |
+| 2 | A hint never comes from more than one strategy at once | Step 3 | `HintAcceptanceTest` |
+| 3 | Hints can't be undone | Step 4 | `HintAcceptanceTest` |
+| 4 | Undo goes back exactly to the previous snapshot | Step 4 | `UndoRedoAcceptanceTest` |
+| 5 | A snapshot is kept after each user move | Step 4 | `UndoRedoAcceptanceTest` |
+| 6 | Undo doesn't remove hints | Step 4 | `HintAcceptanceTest` |
+| 7 | Incorrect values are still stored, without alerting the user | Step 4 | `IncorrectEntryAcceptanceTest` |
+| 8 | The user can change the values they entered themselves | Step 4 | `EditOwnEntriesAcceptanceTest` |
 
 ## Verification
 - **After each step:** `./mvnw test` passes, and the step's checkpoint lists the new tests.
